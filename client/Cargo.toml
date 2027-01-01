@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 deep-belt = { path = ".." }
-simwright = { git = "https://github.com/clacharm/simwright", rev = "7627fc4e23271cdac234561360b26b08a41df836" }
+simwright = { git = "https://github.com/clacharm/simwright", rev = "59f9d026b394c610ee9fbb26ee8561feb8f20958" }
 clap = { version = "4", features = ["derive"] }
 
 # Seulement la 3D, le texte et la fenêtre : ni son, ni manette, ni modèles de fichiers.

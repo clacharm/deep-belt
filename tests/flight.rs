@@ -9,7 +9,11 @@ use deep_belt::{
     game::{Fact, Game},
     system::{State, norm},
 };
-use simwright::{engine::SimTime, units::Mass};
+use simwright::{
+    engine::{Event, SimTime},
+    replay::Journal,
+    units::Mass,
+};
 
 const LOT: &str = "space:lot_7";
 const SILLAGE: &str = "space:sillage";
@@ -200,4 +204,36 @@ fn system_errors_give_their_place() {
             "{expected} / {first}"
         );
     }
+}
+
+/// Un chargement, un refus et un changement de cap se rejouent depuis le texte du journal.
+#[test]
+fn a_recorded_game_replays_the_same_way() {
+    let content = content();
+    let mut game = game(&content);
+    let mass = |kilograms| Mass::from_kilograms(kilograms).unwrap();
+    game.load("space:iron_ore", mass(5_000)).unwrap();
+    assert!(game.load("space:iron_ore", mass(1_000_000)).is_err());
+    let plan = game.plan(LOT).unwrap();
+    let middle = SimTime(plan.turnaround().0 / 2);
+    game.depart(plan).unwrap();
+    game.advance_to(middle).unwrap();
+    let back = game.plan(SILLAGE).unwrap();
+    let arrival = back.arrival;
+    game.depart(back).unwrap();
+    game.advance_to(arrival).unwrap();
+
+    let text = game.journal().save(content.catalog()).unwrap();
+    let journal = Journal::load(&text, content.catalog()).unwrap();
+    let mut due = Vec::new();
+    let replayed = journal
+        .replay(|date, event| {
+            if matches!(event, Event::Due(_)) {
+                due.push(date);
+            }
+        })
+        .unwrap();
+    assert!(replayed.same_world(game.engine()));
+    assert_eq!(game.hold().loaded_kg(replayed.stores()), 5_000);
+    assert_eq!((due.len(), due.last()), (2, Some(&arrival)));
 }

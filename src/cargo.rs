@@ -1,16 +1,18 @@
 //! Soute d'un vaisseau, tenue par les stocks du moteur.
 //!
-//! Le moteur borne chaque ressource séparément. Dans une soute, tous les matériaux partagent la même place :
-//! cette place est donc une ressource, prise au chargement et rendue au déchargement.
+//! Tous les matériaux partagent la même place. Le moteur la compte ici en milligrammes, l'unité exacte des masses.
 
 use std::collections::BTreeMap;
 
 use simwright::{
+    content::Measure,
     resources::{InventoryId, Line, Refusal, ResourceId, Stores},
     units::Mass,
 };
 
 use crate::content::{Content, Ship};
+
+const MILLIGRAMS_PER_KG: u64 = 1_000_000;
 
 /// Refus d'un chargement ou d'un déchargement. Rien n'a changé.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -31,15 +33,23 @@ pub enum CargoError {
 
 impl From<Refusal> for CargoError {
     fn from(refusal: Refusal) -> Self {
-        Self::Stores(refusal)
+        match refusal {
+            // Seule une soute a une place commune, comptée en milligrammes.
+            Refusal::NotEnoughSpace { free, .. } => Self::Full {
+                free_kg: free / MILLIGRAMS_PER_KG,
+            },
+            other => Self::Stores(other),
+        }
     }
 }
+
+/// Un transport prêt à exécuter : ce qui sort d'un stock, et le stock qui le reçoit.
+pub type Move = (Line, InventoryId);
 
 /// Soute d'un exemplaire de vaisseau.
 #[derive(Debug)]
 pub struct Hold {
     inventory: InventoryId,
-    space: ResourceId,
 }
 
 impl Hold {
@@ -53,31 +63,26 @@ impl Hold {
         ship: &Ship,
         cargo: &[(String, Mass)],
     ) -> Result<Self, CargoError> {
-        let space = content.cargo_space();
         let inventory = stores.add_inventory()?;
-        let capacity = amount(content, space, ship.cargo_capacity)?;
-        let mut free = capacity;
         let mut initial = BTreeMap::new();
         for (key, mass) in cargo {
             let id = material_id(content, key)?;
-            free = free
-                .checked_sub(amount(content, space, *mass)?)
-                .ok_or(CargoError::Full { free_kg: free })?;
-            if initial
-                .insert(key.as_str(), amount(content, id, *mass)?)
-                .is_some()
-            {
+            if initial.insert(id, amount(content, id, *mass)?).is_some() {
                 return Err(Refusal::AlreadyStored(inventory, id).into());
             }
         }
-        stores.open(inventory, space, capacity, free)?;
         for material in content.materials() {
+            // Ce qui se compte à la pièce n'a pas de masse connue : la soute ne l'accepte pas.
+            let Measure::Mass { quantum } = material.measure else {
+                continue;
+            };
             let id = material_id(content, &material.key)?;
-            // La place commune arrête le chargement avant cette borne.
-            let quantity = initial.get(material.key.as_str()).copied().unwrap_or(0);
-            stores.open(inventory, id, u64::MAX, quantity)?;
+            // Seule la place commune limite le chargement.
+            stores.open(inventory, id, u64::MAX, initial.get(&id).copied().unwrap_or(0))?;
+            stores.set_unit_space(inventory, id, quantum.milligrams())?;
         }
-        Ok(Self { inventory, space })
+        stores.limit_space(inventory, ship.cargo_capacity.milligrams())?;
+        Ok(Self { inventory })
     }
 
     /// Stock du moteur qui contient la cargaison.
@@ -90,88 +95,56 @@ impl Hold {
     #[must_use]
     pub fn loaded_kg(&self, stores: &Stores) -> u64 {
         stores
-            .balance(self.inventory, self.space)
-            .map_or(0, |balance| balance.capacity - balance.total)
+            .space(self.inventory)
+            .map_or(0, |space| space.used / MILLIGRAMS_PER_KG)
     }
 
     /// Place libre, en kilogrammes.
     #[must_use]
     pub fn free_kg(&self, stores: &Stores) -> u64 {
         stores
-            .balance(self.inventory, self.space)
-            .map_or(0, |balance| balance.free())
+            .space(self.inventory)
+            .map_or(0, |space| space.free() / MILLIGRAMS_PER_KG)
     }
 
-    /// Prend `mass` de `material` dans le stock `from`.
+    /// Prépare le chargement de `mass` de `material`, pris dans le stock `from`.
     ///
     /// # Errors
-    /// Refuse un matériau inconnu, une masse indivisible, une soute trop pleine ou un stock insuffisant.
-    pub fn load(
+    /// Refuse un matériau inconnu ou une masse indivisible.
+    pub fn loading(
         &self,
-        stores: &mut Stores,
         content: &Content,
         from: InventoryId,
         material: &str,
         mass: Mass,
-    ) -> Result<(), CargoError> {
-        let (id, quantity, space) = self.amounts(content, material, mass)?;
-        let job = stores
-            .reserve(
-                &[
-                    Line::new(from, id, quantity),
-                    Line::new(self.inventory, self.space, space),
-                ],
-                &[Line::new(self.inventory, id, quantity)],
-            )
-            .map_err(|refusal| match refusal {
-                Refusal::NotEnoughStock { needed, free } if needed.resource == self.space => {
-                    CargoError::Full { free_kg: free }
-                }
-                other => other.into(),
-            })?;
-        Ok(stores.complete(job)?)
+    ) -> Result<Move, CargoError> {
+        Ok((line(content, from, material, mass)?, self.inventory))
     }
 
-    /// Dépose `mass` de `material` dans le stock `to`.
+    /// Prépare le déchargement de `mass` de `material` dans le stock `to`.
     ///
     /// # Errors
-    /// Refuse un matériau inconnu, une masse indivisible, une cargaison insuffisante ou un stock plein.
-    pub fn unload(
+    /// Refuse un matériau inconnu ou une masse indivisible.
+    pub fn unloading(
         &self,
-        stores: &mut Stores,
         content: &Content,
         to: InventoryId,
         material: &str,
         mass: Mass,
-    ) -> Result<(), CargoError> {
-        let (id, quantity, space) = self.amounts(content, material, mass)?;
-        let job = stores.reserve(
-            &[Line::new(self.inventory, id, quantity)],
-            &[
-                Line::new(to, id, quantity),
-                Line::new(self.inventory, self.space, space),
-            ],
-        )?;
-        Ok(stores.complete(job)?)
+    ) -> Result<Move, CargoError> {
+        Ok((line(content, self.inventory, material, mass)?, to))
     }
+}
 
-    /// Matériau, quantité à déplacer et place occupée.
-    fn amounts(
-        &self,
-        content: &Content,
-        material: &str,
-        mass: Mass,
-    ) -> Result<(ResourceId, u64, u64), CargoError> {
-        let id = material_id(content, material)?;
-        Ok((id, amount(content, id, mass)?, amount(content, self.space, mass)?))
-    }
+fn line(content: &Content, from: InventoryId, material: &str, mass: Mass) -> Result<Line, CargoError> {
+    let id = material_id(content, material)?;
+    Ok(Line::new(from, id, amount(content, id, mass)?))
 }
 
 pub(crate) fn material_id(content: &Content, key: &str) -> Result<ResourceId, CargoError> {
     content
         .catalog()
         .resource_id(key)
-        .filter(|id| *id != content.cargo_space())
         .ok_or_else(|| CargoError::UnknownMaterial(key.to_owned()))
 }
 

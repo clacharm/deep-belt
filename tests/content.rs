@@ -134,16 +134,15 @@ fn hold_changes_without_recompiling() {
             text.contains(&format!("Vaisseau : L’Écope, soute de {capacity} kg")),
             "{text}"
         );
-        assert!(
-            text.contains("Minerai de fer") && !text.contains("cargo_space"),
-            "{text}"
-        );
+        assert!(text.contains("Minerai de fer"), "{text}");
     }
     let refused = run(&SHIP.replace("20000", "-20"));
     assert!(!refused.status.success() && refused.stdout.is_empty());
     let text = String::from_utf8(refused.stderr).unwrap();
     assert!(
-        text.starts_with("Erreur : ") && text.contains("ecope.toml:3: cargo_capacity_kg"),
+        text.starts_with("Erreur : ")
+            && text.contains("ecope.toml:3: cargo_capacity_kg: ")
+            && text.contains("un nombre entier positif de kilogrammes"),
         "{text}"
     );
 }

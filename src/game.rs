@@ -3,13 +3,14 @@
 use std::{num::NonZeroU32, time::Duration};
 
 use simwright::{
-    engine::{AppointmentId, Engine, Event, SimDuration, SimTime},
+    engine::{AppointmentId, Command, Engine, Event, SimDuration, SimTime},
+    replay::{Journal, Recorder},
     resources::{InventoryId, Stores},
     units::Mass,
 };
 
 use crate::{
-    cargo::{self, CargoError, Hold},
+    cargo::{self, CargoError, Hold, Move},
     content::{Content, Ship},
     flight::{self, FlightError, Plan},
     scenario::Scenario,
@@ -52,7 +53,7 @@ pub struct Game<'a> {
     system: &'a System,
     ship: &'a Ship,
     station: &'a str,
-    engine: Engine,
+    engine: Recorder,
     dock: InventoryId,
     hold: Hold,
     place: Place,
@@ -87,7 +88,7 @@ impl<'a> Game<'a> {
             system,
             ship,
             station: &scenario.station,
-            engine,
+            engine: Recorder::new(engine),
             dock,
             hold,
             place: Place::At(
@@ -99,12 +100,26 @@ impl<'a> Game<'a> {
 
     #[must_use]
     pub fn now(&self) -> SimTime {
-        self.engine.now()
+        self.engine.engine().now()
     }
 
     #[must_use]
     pub fn stores(&self) -> &Stores {
-        self.engine.stores()
+        self.engine.engine().stores()
+    }
+
+    /// Moteur de la partie, en lecture.
+    #[must_use]
+    pub fn engine(&self) -> &Engine {
+        self.engine.engine()
+    }
+
+    /// Demandes faites au moteur depuis le début. Leur rejeu redonne les mêmes stocks et les mêmes rendez-vous.
+    ///
+    /// Le plan de vol n'y est pas : le moteur ne connaît que les dates du retournement et de l'arrivée.
+    #[must_use]
+    pub fn journal(&self) -> &Journal {
+        self.engine.journal()
     }
 
     /// Stock du quai.
@@ -178,8 +193,7 @@ impl<'a> Game<'a> {
     /// Refuse hors du quai, ou si la soute ou le quai refusent.
     pub fn load(&mut self, material: &str, mass: Mass) -> Result<(), FlightError> {
         self.at_dock()?;
-        let stores = self.engine.stores_mut();
-        Ok(self.hold.load(stores, self.content, self.dock, material, mass)?)
+        self.carry(self.hold.loading(self.content, self.dock, material, mass)?)
     }
 
     /// Décharge un matériau au quai.
@@ -188,10 +202,22 @@ impl<'a> Game<'a> {
     /// Refuse hors du quai, ou si la soute ou le quai refusent.
     pub fn unload(&mut self, material: &str, mass: Mass) -> Result<(), FlightError> {
         self.at_dock()?;
-        let stores = self.engine.stores_mut();
-        Ok(self
-            .hold
-            .unload(stores, self.content, self.dock, material, mass)?)
+        self.carry(self.hold.unloading(self.content, self.dock, material, mass)?)
+    }
+
+    /// Exécute un transport à la première date possible, une nanoseconde plus tard : il entre ainsi dans le journal.
+    fn carry(&mut self, (line, to): Move) -> Result<(), FlightError> {
+        let date = SimTime(self.now().0.saturating_add(1));
+        let order = self.engine.submit(date, Command::Transfer(line, to))?;
+        let mut refusal = None;
+        self.engine.run_until(date, |_, event| {
+            if let Event::Refused(id, cause) = event
+                && id == order
+            {
+                refusal = Some(cause);
+            }
+        })?;
+        refusal.map_or(Ok(()), |cause| Err(CargoError::from(cause).into()))
     }
 
     fn at_dock(&self) -> Result<(), FlightError> {

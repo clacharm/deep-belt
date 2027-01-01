@@ -1,7 +1,7 @@
 //! Lecture contrôlée d'un fichier TOML propre au jeu, avec les diagnostics du moteur.
 
 use simwright::{
-    content::{Diagnostic, Problem, SCHEMA_VERSION},
+    content::{Diagnostic, Problem, SCHEMA_VERSION, reader::is_key},
     units::Mass,
 };
 use toml::de::{DeTable, DeValue};
@@ -186,13 +186,5 @@ pub(crate) fn kilograms(value: &DeValue<'_>) -> Option<Mass> {
 
 /// Identifiant `espace:nom`, en minuscules ASCII, chiffres et soulignements.
 pub(crate) fn key(value: &DeValue<'_>) -> Option<String> {
-    let segment = |part: &str| {
-        part.starts_with(|first: char| first.is_ascii_lowercase())
-            && part
-                .bytes()
-                .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_'))
-    };
-    let text = value.as_str()?;
-    let (space, name) = text.split_once(':')?;
-    (segment(space) && segment(name)).then(|| text.to_owned())
+    value.as_str().filter(|text| is_key(text)).map(str::to_owned)
 }

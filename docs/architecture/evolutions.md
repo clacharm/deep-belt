@@ -10,11 +10,7 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 
 **Impact et recette.** Partager les conversions avec les recettes de jouets. Conserver les identifiants propres à chaque jeu dans ses paquets. Charger les mêmes définitions en ordre inverse et comparer les références. Une recette inconnue doit échouer avant la création du monde.
 
-**État au 01/01/2027**, révision `7627fc4e`. `content::Catalog` charge ressources et recettes. Deep Belt lit ses vaisseaux lui-même dans `src/content.rs`, avec le type `content::Diagnostic` du moteur. Il manque :
-
-- un moyen d’enregistrer un type propre au jeu, avec ses champs, unités et bornes ;
-- une fonction publique pour vérifier un identifiant `espace:nom`, réécrite dans le jeu en attendant ;
-- une clé de traduction pour `content::Problem`, comme `key()` sur les autres erreurs : les diagnostics s’affichent seulement en anglais.
+**État au 01/01/2027**, révision `59f9d026`. `content::Catalog` charge ressources et recettes, `content::reader::is_key` vérifie les identifiants et `Diagnostic::translate` traduit les erreurs. Deep Belt garde son propre lecteur, `src/reader.rs`, pour les listes de tables et les vecteurs. `docs/API.md` du moteur ne décrit pas encore `content::reader` : impossible de savoir, sans lire son code, si ce module les couvre.
 
 ## A2 · Commandes et échéances ponctuelles
 
@@ -24,7 +20,7 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 
 **Impact et recette.** Conserver la sémantique des machines périodiques. Replanifier une arrivée de 10 à 12 s, sauvegarder à 9 s, reprendre et constater une seule arrivée à 12 s. Une commande reçue après la clôture à 12 s ne réécrit pas le passé.
 
-**État au 01/01/2027**, révision `7627fc4e`. `Engine::schedule` et `Engine::cancel` couvrent le besoin du vol : `tests/flight.rs` change de cap en route et constate une seule arrivée. La reprise après sauvegarde reste à essayer.
+**État au 01/01/2027**, révision `59f9d026`. `Engine::schedule` et `Engine::cancel` couvrent le besoin du vol : `tests/flight.rs` change de cap en route et constate une seule arrivée. La reprise après sauvegarde reste à essayer.
 
 ## A3 · Engagement de ressources et de capacité
 
@@ -34,10 +30,7 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 
 **Impact et recette.** Pour deux foreuses visant le même bloc, une seule acquiert la matière. Une soute saturée laisse la roche intacte. Une reprise après engagement ne débite rien deux fois. Appliquer le même contrôle à une machine recevant les dernières pièces de bois.
 
-**État au 01/01/2027**, révision `7627fc4e`. `resources::Stores` réserve entrées et sorties en une fois. Il manque :
-
-- **une capacité commune à plusieurs ressources.** `Stores::open` borne chaque ressource séparément, alors que 20 t de soute se partagent entre tous les matériaux. Deep Belt représente la place libre par une ressource, prise au chargement et rendue au déchargement (`src/cargo.rs`). Contrat souhaité : une capacité par inventaire, avec le poids de chaque ressource, et un refus qui donne la place restante. Un entrepôt de l’usine a le même besoin. Essai de réception : `tests/cargo.rs` ;
-- **un échange daté de plusieurs lignes.** `Command::Transfer` déplace une seule ligne. Un chargement pendant la simulation doit aussi prendre la place en soute au même instant. En attendant, `Hold` agit sur les stocks entre deux avances du temps.
+**État au 01/01/2027**, révision `59f9d026`. Besoin couvert pour la soute : `Stores::limit_space` partage la place entre les matériaux, et `Command::Transfer` charge à une date précise. Essai de réception : `tests/cargo.rs`.
 
 ## A4 · Puissance, thermique et maintenance
 
@@ -70,6 +63,8 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 **Interface proposée.** À date close, capturer et valider ensemble état commun et sections d’extensions versionnées. Restaurer dans une partie temporaire, publier après validation complète. Journaliser dates, séquences, commandes, rejets et faits. Le rejeu réinjecte les commandes externes et compare les faits produits. Identifier les versions des générateurs et les états des flux aléatoires.
 
 **Impact et recette.** Une partie de l’usine peut omettre toutes les sections spatiales. Un module nécessaire absent provoque un diagnostic avant reprise. Comparer à l’arrivée une exécution continue, une reprise pendant la poussée et un rejeu du même journal.
+
+**État au 01/01/2027**, révision `59f9d026`. Le moteur sauvegarde, enregistre et rejoue une partie. Deep Belt enregistre ses demandes avec `replay::Recorder`, et `tests/flight.rs` rejoue un chargement, un refus et un changement de cap. Il reste au jeu à sauvegarder le plan de vol, que le moteur ne connaît pas.
 
 ## Étude commune avec la simulation sous-marine
 

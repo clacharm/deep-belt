@@ -90,7 +90,7 @@ fn load(root: &Path, texts: &Translations, language: &str) -> Option<Content> {
         Err(errors) => {
             eprintln!("{}", texts.text(language, "content.invalid", &[]));
             for error in errors {
-                eprintln!("{error}");
+                eprintln!("{}", texts::diagnostic(texts, language, &error));
             }
             None
         }

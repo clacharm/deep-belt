@@ -35,7 +35,7 @@ unit = "kilogram"
 quantum_mg = 1_000_000
 ```
 
-Une unité de stock vaut `quantum_mg` milligrammes, ici 1 kg. L’identifiant `space:cargo_space` est réservé par le jeu pour la place en soute.
+Une unité de stock vaut `quantum_mg` milligrammes, ici 1 kg. Une ressource comptée à la pièce n’a pas de masse : la soute ne l’accepte pas encore.
 
 **Vaisseaux**, dans `content/ships/*.toml`, un par fichier.
 
