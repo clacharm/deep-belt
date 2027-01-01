@@ -1,21 +1,28 @@
-# Intégration du moteur Rust maison
+# Physique et temps simulé avec Moteur_commun
 
-Le moteur évolue dans un dépôt distinct. Son chemin, le nom de sa bibliothèque Rust et la première révision utilisable restent à préciser. Le calcul de vol et les tests doivent fonctionner sur un poste où seul Deep Belt est présent.
+Deep Belt s’appuie sur le projet Rust voisin [Moteur_commun](../../../Moteur_commun/README.md) pour sa simulation physique. Le moteur est en phase 1. Son espace de travail fournit déjà deux bibliothèques utilisables sans interface graphique.
 
-## Responsabilités prévues
-
-| Emplacement | Rôle |
+| Composant | Responsabilité actuelle |
 | --- | --- |
-| src/lib.rs et src/navigation.rs | Simulation, temps physique, positions et vitesses en double précision |
-| src/main.rs et tests/ | Commandes en terminal et scénarios reproductibles |
-| src/simulation/ | À créer avec la première mission pour gérer l’horloge, les stocks, les modules et les connaissances |
-| clients/graphique/ | Futur paquet Cargo qui relie la simulation au moteur externe |
-| Dépôt du moteur | Fenêtre, entrées, caméra, rendu 3D et mise à jour des maillages |
+| sim_core | Dates en nanosecondes depuis le début du scénario, durées et agenda déterministe |
+| sim_engine | Avance du temps, activation des systèmes et émission des événements périodiques |
+| Deep Belt, src/navigation.rs | Calcul analytique de référence pour un transfert symétrique |
+| Deep Belt, integration/moteur/ | Vérification du calendrier de vol avec le moteur commun |
 
-## Premier contrat à tester
+## Essai entre les deux dépôts
 
-Le client transforme un clic de forage en commande avec identifiant de cible, coordonnées locales et date. La simulation vérifie la portée, la capacité de soute et la chaleur, puis renvoie les volumes modifiés et la masse extraite. Le client reconstruit uniquement les portions de maillage concernées. L’emplacement de la génération voxel reste à décider selon les capacités du moteur.
+Conserver Deep_belt et Moteur_commun côte à côte. Depuis Deep_belt, exécuter la commande suivante.
 
-Utiliser une origine locale autour de la caméra avant conversion éventuelle en simple précision. L’horloge de simulation avance indépendamment du nombre d’images affichées. Le client reçoit uniquement les observations accessibles au joueur.
+```sh
+cargo test --manifest-path integration/moteur/Cargo.toml --locked
+```
 
-Pour le premier raccordement, créer le client avec son propre manifeste Cargo et y déclarer le moteur par chemin relatif entre dossiers frères. Valider le même journal de commandes en terminal et en 3D à deux fréquences d’affichage. La masse, les crédits, l’heure et les galeries doivent coïncider.
+Le test convertit le demi-temps de vol en nanosecondes et enregistre un système périodique pour la durée du trajet. Les deux premières échéances représentent le retournement et l’arrivée. Une avance directe et 60 avances successives doivent produire les mêmes dates. La racine Cargo du jeu reste autonome pour les contrôles courants.
+
+## Évolution prévue
+
+À mesure que le moteur commun accueille les lois physiques partagées, raccorder les unités, l’intégration des mouvements, les forces et les bilans d’énergie à son API. Conserver le vol analytique comme cas de référence. Pour une interception réelle, recalculer la trajectoire après changement de masse ou de poussée et invalider les anciennes échéances.
+
+Deep Belt définit les caractéristiques des vaisseaux, les consignes de poussée, les seuils de protection, les droits miniers, les marchés et les informations connues de chaque agent. Le futur client graphique transmet les commandes et affiche les observations. Le choix du rendu 3D reste ouvert.
+
+Pour le forage, une commande porte la cible, les coordonnées locales et la date. La simulation vérifie portée, soute et température puis communique la masse extraite et les volumes modifiés au client. Comparer à terme les journaux de vol et de forage à plusieurs fréquences d’affichage.

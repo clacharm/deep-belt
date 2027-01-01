@@ -1,0 +1,9 @@
+[package]
+name = "deep-belt-moteur"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+deep-belt = { path = "../.." }
+sim_engine = { path = "../../../Moteur_commun/crates/sim_engine" }

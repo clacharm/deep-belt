@@ -21,11 +21,13 @@ Résultat attendu pour ce vol idéal avec freinage à mi-parcours, 5,61 h et 9,9
 - [Première sortie minière et critères de réussite](docs/specs/mission.md)
 - [Navigation, vaisseau et gestion thermique](docs/specs/physique.md)
 - [Extraction, marchés, information et exploration](docs/specs/monde.md)
-- [Architecture et intégration du moteur Rust maison](docs/architecture/moteur.md)
+- [Physique et horloge de Moteur_commun](docs/architecture/moteur.md)
 - [Contrôles du modèle commun](docs/exigences.md)
 
 ## Organisation
 
-`src/lib.rs` expose la simulation. `src/navigation.rs` calcule le vol. `src/main.rs` fournit le terminal et `tests/` vérifie le programme compilé. Le futur client graphique utilisera le moteur développé dans son propre dépôt.
+`src/lib.rs` expose la simulation. `src/navigation.rs` calcule le vol. `src/main.rs` fournit le terminal et `tests/` vérifie le programme compilé.
+
+Le moteur physique prévu est `../Moteur_commun`. Son horloge pilote déjà un essai de vol dans un paquet Cargo séparé. Pour le rejouer avec les deux dossiers côte à côte, lancer `cargo test --manifest-path integration/moteur/Cargo.toml --locked`.
 
 Projet généré avec Copier depuis `../modeles-projets`, modèle Rust v1.1.0, niveau 3. Exécuter `scripts/ci.sh controles` pour le formatage, Clippy et les tests. Le script complet demande aussi cargo-llvm-cov et cargo-deny.
