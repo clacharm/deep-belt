@@ -14,11 +14,19 @@ thiserror = "2"
 toml = { version = "1", default-features = false, features = ["std", "parse"] }
 simwright = { git = "https://github.com/clacharm/simwright", rev = "7627fc4e23271cdac234561360b26b08a41df836" }
 
-[lints.rust]
+[workspace]
+members = ["client"]
+# Sans `--workspace`, Cargo ne compile que la simulation : Bevy est long à compiler.
+default-members = ["."]
+
+[lints]
+workspace = true
+
+[workspace.lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"
 
-[lints.clippy]
+[workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 dbg_macro = "warn"
 todo = "warn"
@@ -27,3 +35,7 @@ unwrap_used = "warn"
 [profile.release]
 # Un calcul qui déborde arrête le programme au lieu de donner un nombre faux.
 overflow-checks = true
+
+# Bevy : moins de mémoire et de place disque à la compilation.
+[profile.dev.package."*"]
+debug = false

@@ -37,6 +37,6 @@ Le test convertit le demi-temps de vol en nanosecondes et enregistre un système
 
 À mesure que le moteur Simwright accueille les lois physiques partagées, raccorder les unités, l’intégration des mouvements, les forces et les bilans d’énergie à son API. Conserver le vol analytique comme cas de référence. Pour une interception réelle, recalculer la trajectoire après changement de masse ou de poussée et invalider les anciennes échéances.
 
-Deep Belt définit les caractéristiques des vaisseaux, les consignes de poussée, les seuils de protection, les droits miniers, les marchés et les informations connues de chaque agent. Le futur client graphique transmet les commandes et affiche les observations. Le choix du rendu 3D reste ouvert.
+Deep Belt définit les caractéristiques des vaisseaux, les consignes de poussée, les seuils de protection, les droits miniers, les marchés et les informations connues de chaque agent. Le futur client graphique transmet les commandes et affiche les observations. Le rendu 3D utilise Bevy, dans `client/`.
 
 Pour le forage, une commande porte la cible, les coordonnées locales et la date. La simulation vérifie portée, soute et température puis communique la masse extraite et les volumes modifiés au client. Comparer à terme les journaux de vol et de forage à plusieurs fréquences d’affichage.

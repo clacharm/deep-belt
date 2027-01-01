@@ -68,7 +68,7 @@ Cible de conception pour le terminal, encore à développer. Chaque opération d
 | inspect | Lire les stocks, la trajectoire, les comptes et les événements sans avancer le temps |
 | replay | Repartir d’une image et d’un journal et comparer à une date commune |
 
-Bevy reste un candidat pour la fenêtre, les entrées et le rendu. Un futur client séparé traduit les intentions de l’utilisateur, interpole les positions pour l’affichage et lit les événements validés. Aucune cadence d’image ne commande la consommation. Commencer par des modules Rust et extraire un paquet Cargo lorsque son autonomie ou un deuxième consommateur le justifie.
+Bevy est retenu pour la fenêtre, les entrées et le rendu. Décision de Cédric du 01/01/2027. Le paquet séparé `client/` traduit les touches en ordres, lit l’état de la partie et l’affiche. Il ne contient aucune règle du jeu, et la simulation ne dépend pas de lui. Le vaisseau y reste à l’origine de la scène, pour garder des positions précises de près. Les formes, la taille apparente du Soleil et la rotation des lieux ne sont que de la représentation. Aucune cadence d’image ne commande la consommation. Commencer par des modules Rust et extraire un paquet Cargo lorsque son autonomie ou un deuxième consommateur le justifie.
 
 ## Ordre de livraison et critères
 
