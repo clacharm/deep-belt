@@ -1,6 +1,6 @@
-# Demandes d’évolution à discuter avec Moteur_commun
+# Demandes d’évolution à discuter avec Simwright
 
-Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent des contrats souhaités en pseudo-code. Les noms publics définitifs seront vérifiés dans le dépôt moteur. Regrouper les travaux avec les étapes de la [feuille de route commune](https://github.com/clacharm/moteur-commun/blob/main/docs/specifications.md) avant de créer une bibliothèque.
+Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent des contrats souhaités en pseudo-code. Les noms publics définitifs seront vérifiés dans le dépôt moteur. Regrouper les travaux avec les étapes de la [feuille de route commune](https://github.com/clacharm/simwright/blob/main/docs/specifications.md) avant de créer une bibliothèque.
 
 ## A1 · Catalogue partagé et unités
 

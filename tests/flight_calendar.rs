@@ -1,9 +1,9 @@
-//! Validation du calendrier de vol avec le moteur commun.
+//! Validation du calendrier de vol avec le moteur Simwright.
 
 use std::time::Duration;
 
 use deep_belt::navigation::transfer;
-use sim_engine::{Engine, Event, SimDuration, SimTime, SystemId};
+use simwright::engine::{Engine, Event, SimDuration, SimTime, SystemId};
 
 #[test]
 fn flight_events_are_independent_of_display_updates() {

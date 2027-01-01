@@ -7,7 +7,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 ### Added
 
 - Flight calculator: duration and top speed of a straight flight with turnaround at mid-course.
-- Test of flight events against the shared engine, in a separate package.
+- Test of flight events against the shared engine, run with the other tests.
 - Specifications of the world, the first mission, physics, mining and markets.
 - Target architecture, content rules and requests to the shared engine.
 - Checks run locally and in CI: formatting, Clippy, tests, coverage, dependency audit and secret scan.
