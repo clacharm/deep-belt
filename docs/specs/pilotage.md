@@ -2,6 +2,36 @@
 
 Demandes de Cédric du 01/01/2027. **Rien de ce document n’est livré.** Les chiffres sont des valeurs d’essai, à externaliser dans les contenus.
 
+## Boucle de jeu
+
+Une sortie complète, du quai au quai :
+
+1. **Sonder l’espace** depuis le vaisseau pour repérer des cibles autour.
+2. **Aller au calculateur**, choisir une cible et préparer le vol.
+3. **Revenir au poste de pilotage** et suivre le trajet.
+4. **Se mettre en orbite** autour de la cible, ou tenir la position.
+5. **Envoyer une sonde**, lire son relevé et choisir un secteur.
+6. **Envoyer un robot minier** et remplir la soute.
+7. **Rentrer et vendre**, puis améliorer le vaisseau.
+
+## Se déplacer dans le vaisseau
+
+Le joueur se déplace à la première personne entre les postes. Chaque poste ouvre son écran.
+
+| Poste | Usage |
+| --- | --- |
+| Pilotage | Vue du trajet, commandes de vol, pilote automatique |
+| Calculateur | Ordinateur de navigation |
+| Détection | Balayage de l’espace, liste des cibles trouvées |
+| Baie des robots | Choix, lancement et suivi des sondes et des robots miniers |
+| Soute | Chargement, masse et place restante |
+| Couchettes | Obligatoires pendant une forte accélération |
+
+- Une première version passe d’un poste à l’autre avec une touche. La marche dans les couloirs vient ensuite, sans changer les règles.
+- Pendant une forte accélération, l’équipage reste couché : le joueur garde les écrans de sa couchette, sans pouvoir marcher.
+- Sous poussée, le plancher est du côté du moteur. En balistique, on flotte.
+- Le temps continue pendant les déplacements, sauf en pause. Les déplacements sont de l’affichage : ils ne changent pas la simulation.
+
 ## Plan de vol en trois phases
 
 Le joueur choisit une destination, puis un plan : accélération, trajet balistique moteur coupé, freinage. L’ordinateur de bord calcule, le joueur arbitre.
@@ -15,6 +45,38 @@ Le joueur choisit une destination, puis un plan : accélération, trajet balisti
 L’écran compare plusieurs plans : durée, propergol, accélération subie, heure d’arrivée. Les profils économique, commercial, rapide et urgence de la [physique](physique.md) sont des réglages tout faits.
 
 La phase balistique n’a d’intérêt que si le propergol est compté : sans consommation, pousser sans arrêt est toujours plus rapide. Les deux se livrent ensemble. Le propergol est une ressource du vaisseau, et sa masse diminue pendant la poussée.
+
+## Ordinateur de navigation
+
+Un écran de la fenêtre, avec l’aspect d’un ordinateur de bord, sert à préparer le vol. Le temps est arrêté pendant qu’on l’utilise.
+
+**Vue du système.** Les orbites, les lieux et l’étoile, vus de dessus, avec zoom. Le joueur y choisit sa destination.
+
+**Vue du transfert.** Un cadrage serré entre les deux orbites, celle du départ et celle de la cible. Elle montre :
+
+- la cible aujourd’hui, son déplacement pendant le vol et sa position à l’arrivée ;
+- la trajectoire, avec une couleur par phase : accélération, balistique, freinage ;
+- le vaisseau et la cible à une même date, que le joueur déplace le long du vol.
+
+**Réglages.** Le joueur fixe l’accélération maximale de départ, celle du freinage et la durée balistique. Il peut aussi fixer la durée du vol : l’ordinateur en déduit la poussée. Chaque réglage recalcule aussitôt le point de rencontre, car une cible mobile n’est plus au même endroit si le vol dure plus longtemps.
+
+**Mode automatique.** Le joueur choisit un objectif, et l’ordinateur règle la poussée et la durée balistique à sa place. Il peut ensuite les modifier à la main.
+
+| Objectif | Ce que l’ordinateur cherche |
+| --- | --- |
+| Temps | Le vol le plus court que permettent moteur, équipage et propergol |
+| Propergol | Le vol le moins gourmand, avec une durée maximale choisie |
+| Coût | La plus petite somme du propergol et du coût de chaque heure : équipage, usure, loyer |
+| Échéance | Le moins de propergol pour arriver avant une date, par exemple celle d’un contrat |
+| Confort | La plus faible accélération pour une durée maximale choisie |
+
+Sans durée maximale, l’objectif « propergol » donnerait un vol sans fin. Le coût attend les prix du propergol et de l’heure de vol : des valeurs d’essai dans les contenus suffisent avant le commerce.
+
+Tous les objectifs respectent la réserve de propergol et la limite d’accélération. L’ordinateur montre le plan retenu à côté du plan le plus rapide, pour comparer.
+
+**Résultats.** Durée totale et durée de chaque phase, vitesse maximale, propergol consommé et restant, accélération subie et limite atteinte. Un plan impossible reste affiché, avec sa raison, et ne peut pas être lancé.
+
+La simulation calcule le plan et les points de la trajectoire. L’écran les dessine, sans règle de calcul.
 
 ## Ce que supporte l’équipage
 
@@ -47,6 +109,21 @@ Autour d’un petit astéroïde, la gravité est très faible. Pour le Lot 7, av
 
 Le joueur peut reprendre la main à tout moment. Chaque mode est un ordre de la simulation, identique dans la fenêtre et dans le terminal.
 
+## Sonder l’espace
+
+Au début, le joueur connaît les stations et quelques astéroïdes. Les autres corps existent, mais restent à découvrir.
+
+| Moyen | Ce qu’il trouve | Limite |
+| --- | --- | --- |
+| Télescope | Direction et éclat d’un corps, puis son orbite après plusieurs mesures | Lent, un secteur du ciel à la fois |
+| Radar | Distance, vitesse et taille | Portée courte, demande beaucoup d’énergie |
+| Spectromètre | Type de roche probable : glace, silicates, carbone ou métal | Ne voit que la surface |
+
+- Une détection donne une orbite incertaine. D’autres mesures la précisent, et un vol n’est possible que si elle est assez sûre.
+- Un grand corps sombre se voit moins bien qu’un petit corps clair : l’éclat seul ne donne pas la taille.
+- Un meilleur instrument porte plus loin et mesure plus vite. C’est une amélioration du vaisseau.
+- Une découverte peut se vendre, ou rester secrète.
+
 ## Sondes et expertise
 
 Avant l’expertise, la composition d’un astéroïde est inconnue. Une sonde donne une estimation par secteur, avec une incertitude.
@@ -74,27 +151,58 @@ Un robot est envoyé vers un secteur, extrait par lots, puis rapporte son charge
 
 Les modèles vont du robot d’occasion, lent et fragile, au robot spécialisé. Un robot s’arrête si la soute est pleine, et le joueur en est prévenu.
 
+## Améliorations
+
+Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un équipement est décrit dans un fichier de contenu : en ajouter un ne demande pas de recompiler.
+
+| Équipement | Ce qu’un meilleur modèle change |
+| --- | --- |
+| Moteur | Poussée, et vitesse d’éjection : moins de propergol pour le même vol |
+| Réservoir | Propergol emporté, mais masse à vide plus grande |
+| Couchettes | Accélération supportée, et pendant combien de temps |
+| Soute | Masse transportée |
+| Calculateur | Objectifs automatiques disponibles, nombre de plans comparés, précision des prévisions |
+| Ordinateur de bord | Modes du pilote automatique, robots suivis en même temps |
+| Baie des robots | Nombre et taille des robots et des sondes, recharge |
+| Robots miniers et sondes | Voir leurs tableaux |
+| Télescope | Portée, et durée d’un balayage |
+| Radiotélescope et radar | Distance et taille des corps sombres, écoute des balises |
+| Spectromètre | Finesse du type de roche |
+
+- Chaque équipement a une masse, un prix et une place. Un vaisseau a un nombre limité de places de chaque sorte.
+- Remplacer une pièce se fait à quai. La pièce retirée se revend, ou va en soute.
+- Un gain a toujours un prix : masse, énergie, encombrement ou entretien.
+- Le calculateur d’origine sait déjà faire un plan à la main et le plan le plus rapide, pour ne bloquer personne.
+
 ## Classement et répartition
 
 | Besoin | Classe | Où |
 | --- | --- | --- |
 | Plan en trois phases, limites d’accélération, modes automatiques | B | Deep Belt, `flight` et `game` |
-| Couchettes, sondes, robots, densités | C | `content/`, mêmes contrôles que les vaisseaux |
+| Équipements, sondes, robots, densités | C | `content/`, mêmes contrôles que les vaisseaux |
 | Équipement de départ de L’Écope | D | Scénario |
 | Cycles d’extraction, énergie, stocks, réservations | A | Simwright, `industry` et `resources` |
+| Corps à découvrir, portée et précision des instruments | B, C | Deep Belt et `content/` |
+| Postes et déplacements à bord | F | `client/` |
 | Estimations et incertitudes par agent | A | Demande A6, pas encore dans le moteur |
 | Choix du plan, affichage des limites | F | Fenêtre et terminal |
 
 ## Ordre proposé
 
 1. **Plan de vol** : propergol, trois phases, couchettes et limite affichée.
-2. **Pilote automatique** : tenir la position et orbiter.
-3. **Extraction** : un premier robot minier, avec les machines du moteur.
-4. **Expertise** : une première sonde et des teneurs incertaines.
-5. **Améliorations** : acheter couchettes, moteur, robots et sondes, avec le commerce.
+2. **Calculateur** : ordinateur de navigation, mode automatique, passage entre les postes avec une touche.
+3. **Pilote automatique** : tenir la position et orbiter.
+4. **Extraction** : un premier robot minier, avec les machines du moteur.
+5. **Vente** : vendre la cargaison au retour. La boucle est alors jouable du début à la fin.
+6. **Expertise** : une première sonde et des teneurs incertaines.
+7. **Détection** : des corps à découvrir autour du vaisseau.
+8. **Améliorations** : acheter couchettes, moteur, instruments, robots et sondes.
+9. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
 
 ## Essais attendus
 
+- Le point de rencontre calculé est la position de la cible à la date d’arrivée, pour toute durée balistique.
+- Aucun plan du joueur ne fait mieux que le mode automatique sur l’objectif choisi, parmi une grille de réglages.
 - Un plan plus long en phase balistique consomme moins et arrive plus tard.
 - Avec le même moteur puissant, une meilleure couchette raccourcit le vol. Avec un moteur faible, elle ne change rien.
 - Un plan qui dépasse la tenue de l’équipage est refusé, en nommant la limite.
