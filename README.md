@@ -1,39 +1,61 @@
 # Deep Belt
 
-Vous quittez une station minière avec un récupérateur à crédit. À bord, la foreuse et la raffinerie partagent les mêmes radiateurs. À quai, le prix du minerai peut avoir changé depuis le dernier message reçu. Combien de tonnes faut-il rapporter pour repartir demain ?
+[![CI](https://github.com/clacharm/deep-belt/actions/workflows/ci.yml/badge.svg)](https://github.com/clacharm/deep-belt/actions/workflows/ci.yml)
 
-**Deep Belt** est le nom de travail du dossier. Aphelion et Beltborn restent les deux titres favoris.
+You leave a mining station in a salvage ship bought on credit. On board, the drill and the refinery share the same radiators. Back at the dock, the price of ore may have changed since the last message you received. How many tonnes must you bring home to fly again tomorrow?
 
-## Essayer le calcul de vol
+**Deep Belt** is a space simulation game about prospecting, mining and trading in a moving solar system. The name is provisional.
 
-Avec Rust stable et Cargo, depuis la racine du projet, simuler 100 000 km à 0,1 g.
+**Status: early prototype, not playable yet.** The only program is a flight calculator, used to design the game. The first mining mission is specified but not written.
 
-```sh
+## Try the flight calculator
+
+You need Rust 1.89 or later. For a flight of 100,000 km at 0.1 g:
+
+```bash
+git clone https://github.com/clacharm/deep-belt.git
+cd deep-belt
 cargo run --locked -- 100000 --gravite 0.1
-cargo test --locked
 ```
 
-Résultat attendu pour ce vol idéal avec freinage à mi-parcours, 5,61 h et 9,90 km/s au retournement. Ce calcul est le premier outil de conception du jeu. La première mission jouable est spécifiée ci-dessous.
+The program answers in French:
 
-## Dossier de conception
+```text
+Durée : 5.61 h | Vitesse maximale : 9.90 km/s
+```
 
-Commencer par les [directives permanentes](AGENTS.md) et [l’architecture cible](docs/architecture/README.md). Les [demandes d’évolution](docs/architecture/evolutions.md) décrivent les besoins communs aux jeux. Le [contrat des contenus](docs/architecture/contenus.md) précise les scénarios, les règles et les futurs éditeurs.
+The flight lasts 5.61 hours and peaks at 9.90 km/s. This is an ideal straight line: constant acceleration, turnaround at mid-course, constant braking, no gravity.
 
-- [Univers, factions et carrières](docs/specs/univers.md)
-- [Première sortie minière et critères de réussite](docs/specs/mission.md)
-- [Navigation, vaisseau et gestion thermique](docs/specs/physique.md)
-- [Extraction, marchés, information et exploration](docs/specs/monde.md)
-- [Physique et horloge de Moteur_commun](docs/architecture/moteur.md)
-- [Contrôles du modèle commun](docs/exigences.md)
+## Code
 
-## Organisation
+- [`src/navigation.rs`](src/navigation.rs) computes the flight.
+- [`src/lib.rs`](src/lib.rs) exposes the simulation, independent of any display.
+- [`src/main.rs`](src/main.rs) is the command-line program.
+- [`tests/`](tests/command.rs) checks the compiled program.
+- [`integration/moteur/`](integration/moteur/tests/vol.rs) checks flight events against the shared engine.
 
-`src/lib.rs` expose la simulation. `src/navigation.rs` calcule le vol. `src/main.rs` fournit le terminal et `tests/` vérifie le programme compilé.
+## Shared engine
 
-Le moteur physique prévu est `../Moteur_commun`. Son horloge pilote déjà un essai de vol dans un paquet Cargo séparé. Pour le rejouer avec les deux dossiers côte à côte, lancer `cargo test --manifest-path integration/moteur/Cargo.toml --locked`.
+Deep Belt will run on [Moteur commun](https://github.com/clacharm/moteur-commun), a simulation engine shared with [Objectif Noël](https://github.com/clacharm/objectif-noel). The game itself does not depend on it yet: only a separate test package does. To run that test, clone the engine next to this project, in a folder named `Moteur_commun`:
 
-Projet généré avec Copier depuis `../modeles-projets`, modèle Rust v1.1.0, niveau 3. Exécuter `scripts/ci.sh controles` pour le formatage, Clippy et les tests. Le script complet demande aussi cargo-llvm-cov et cargo-deny.
+```bash
+git clone https://github.com/clacharm/moteur-commun.git ../Moteur_commun
+cargo test --manifest-path integration/moteur/Cargo.toml --locked
+```
 
-## Licence
+## Design documents
 
-Copyright (C) 2027 Cédric Lacharmoise. Code publié sous licence [GPL-3.0](LICENSE) (`GPL-3.0-or-later`).
+They are in French:
+
+- [World, factions and careers](docs/specs/univers.md)
+- [First mining trip and success criteria](docs/specs/mission.md)
+- [Navigation, ship and heat management](docs/specs/physique.md)
+- [Mining, markets, information and exploration](docs/specs/monde.md)
+- [Target architecture](docs/architecture/README.md), [engine contract](docs/architecture/moteur.md), [content rules](docs/architecture/contenus.md) and [requests to the engine](docs/architecture/evolutions.md)
+- [Quality requirements](docs/exigences.md)
+
+See also the [changelog](CHANGELOG.md) and [how to contribute](CONTRIBUTING.md).
+
+## License
+
+Copyright (C) 2027 Cédric Lacharmoise. Released under [GPL-3.0-or-later](LICENSE).

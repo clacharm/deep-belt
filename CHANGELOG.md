@@ -1,5 +1,19 @@
-# Changements
+# Changelog
 
-## Non publié
+Notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). No version has been released yet.
 
-- Création du projet.
+## [Unreleased]
+
+### Added
+
+- Flight calculator: duration and top speed of a straight flight with turnaround at mid-course.
+- Test of flight events against the shared engine, in a separate package.
+- Specifications of the world, the first mission, physics, mining and markets.
+- Target architecture, content rules and requests to the shared engine.
+- Checks run locally and in CI: formatting, Clippy, tests, coverage, dependency audit and secret scan.
+- Contributing guide.
+- GPL-3.0-or-later license.
+
+### Changed
+
+- README and changelog are now in English. The design documents stay in French.
