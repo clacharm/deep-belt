@@ -43,16 +43,11 @@ Each language is one simple file in [`locales/`](locales). To add yours, see [ho
 - [`src/texts.rs`](src/texts.rs) loads the language files.
 - [`src/main.rs`](src/main.rs) is the command-line program.
 - [`tests/`](tests/command.rs) checks the compiled program.
-- [`integration/moteur/`](integration/moteur/tests/vol.rs) checks flight events against the shared engine.
+- [`tests/flight_calendar.rs`](tests/flight_calendar.rs) checks flight events against the shared engine.
 
 ## Shared engine
 
-Deep Belt will run on [Moteur commun](https://github.com/clacharm/moteur-commun), a simulation engine shared with [Objectif Noël](https://github.com/clacharm/objectif-noel). The game already uses its translation library. The simulation itself is only connected in a separate test package. To run that test, clone the engine next to this project, in a folder named `Moteur_commun`:
-
-```bash
-git clone https://github.com/clacharm/moteur-commun.git ../Moteur_commun
-cargo test --manifest-path integration/moteur/Cargo.toml --locked
-```
+Deep Belt is built on [Simwright](https://github.com/clacharm/simwright), a simulation engine shared with [Objectif Noël](https://github.com/clacharm/objectif-noel). Cargo downloads it at the version set in `Cargo.toml`. Today the game uses its translations, and a test checks flight events with its clock. To work with the engine, read its [user guide](https://github.com/clacharm/simwright/blob/main/docs/USING.md).
 
 ## Design documents
 

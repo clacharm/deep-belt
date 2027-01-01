@@ -14,5 +14,4 @@ CLAUDE.local.md
 .apmp/
 # Rust
 /target/
-/integration/moteur/target/
 /deep-belt.bundle

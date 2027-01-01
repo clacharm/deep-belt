@@ -1,6 +1,6 @@
 # Architecture cible de Deep Belt
 
-Décision initiale pour la famille Rust. L’usine des lutins et Deep Belt partagent la simulation générique de Moteur_commun, nom de travail simulation-engine. La déclinaison sous-marine est envisagée. Les intitulés de modules ci-dessous expriment des responsabilités proposées. Voir [l’inventaire vérifié](moteur.md), les [demandes au moteur](evolutions.md) et les [contrats de données](contenus.md).
+Décision initiale pour la famille Rust. L’usine des lutins et Deep Belt partagent la simulation générique de Simwright, nom de travail simulation-engine. La déclinaison sous-marine est envisagée. Les intitulés de modules ci-dessous expriment des responsabilités proposées. Voir [l’inventaire vérifié](moteur.md), les [demandes au moteur](evolutions.md) et les [contrats de données](contenus.md).
 
 ## Partir des décisions du joueur
 
@@ -27,7 +27,7 @@ flowchart TD
     Partie --> Scenarios[Assemblage du scénario]
     Scenarios --> Donnees
     Partie --> Spatial[Extensions spatiales]
-    Partie --> Commun[Moteur commun Rust]
+    Partie --> Commun[Simwright Rust]
     Spatial --> Commun
 ```
 
@@ -37,7 +37,7 @@ La bibliothèque de partie assemble les modules et conserve les liens entre leur
 
 | Classe | Responsabilité | Exemple |
 | --- | --- | --- |
-| A | Moteur commun | Transférer une quantité réservée, journaliser le résultat |
+| A | Simwright | Transférer une quantité réservée, journaliser le résultat |
 | B | Extension de simulation | Déterminer le prochain rendez-vous orbital ou le volume foré |
 | C | Contenu externe | Poussée nominale, courbe de dégradation, matériau, tarif de révision |
 | D | Scénario | Usure initiale de L’Écope, créancier, stocks et échéance |

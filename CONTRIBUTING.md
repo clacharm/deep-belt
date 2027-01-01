@@ -39,17 +39,11 @@ The CI runs the same checks and scans the whole history for secrets.
 
 ## Rules of the project
 
-- **Engine first.** Look in [Moteur commun](https://github.com/clacharm/moteur-commun) before writing anything generic. If something is missing there, describe it in the [requests to the engine](docs/architecture/evolutions.md) instead of copying it here.
+- **Engine first.** Look in [Simwright](https://github.com/clacharm/simwright) before writing anything generic. If something is missing there, describe it in the [requests to the engine](docs/architecture/evolutions.md) instead of copying it here.
 - **No display in the simulation.** It must run without a window or Bevy.
 - **Content outside the code.** Materials, scenarios and balancing go in versioned TOML files, following the [content rules](docs/architecture/contenus.md).
 - **Honest documents.** Say clearly what exists and what is only planned.
 - Unsafe code is forbidden.
-
-If you change flight calculations, also run the test against the engine. It needs the engine cloned next to this project, in a folder named `Moteur_commun`; the CI does not run it.
-
-```bash
-cargo test --manifest-path integration/moteur/Cargo.toml --locked
-```
 
 ## Translate
 

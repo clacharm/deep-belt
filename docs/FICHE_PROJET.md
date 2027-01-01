@@ -17,13 +17,13 @@ Quitter une station, extraire du minerai, rentrer et payer la révision du vaiss
 
 ## Où il en est
 
-**Fait** : calcul de vol en ligne de commande, essai du calendrier de vol avec le moteur commun, spécifications, textes en français et en anglais.
+**Fait** : calcul de vol en ligne de commande, essai du calendrier de vol avec le moteur Simwright, spécifications, textes en français et en anglais.
 
 **Reste à faire** : la première mission jouable, décrite dans [la mission](specs/mission.md).
 
 ## Technique
 
-Rust 1.89 au minimum, édition 2024, avec `clap`. Les textes sont lus par `sim_localization`, de [Moteur commun](https://github.com/clacharm/moteur-commun), à une révision fixée dans `Cargo.toml`.
+Rust 1.89 au minimum, édition 2024, avec `clap`. Le jeu utilise `simwright`, de [Simwright](https://github.com/clacharm/simwright), à une révision fixée dans `Cargo.toml`.
 
 ## Lancer et tester
 
@@ -45,7 +45,6 @@ Dépôt public : [clacharm/deep-belt](https://github.com/clacharm/deep-belt). Au
 ## Points à surveiller
 
 - Le titre est provisoire.
-- L'essai avec le moteur (`integration/moteur`) demande les deux dossiers côte à côte ; la CI ne le lance pas.
 - La branche `main` n'est pas encore protégée sur GitHub.
 
 ## Historique de la fiche
