@@ -1,0 +1,81 @@
+# Contrat proposé pour les données éditables
+
+## Une source par définition
+
+Retenir TOML pour les contenus humains, scénarios, campagnes et manifestes. Prévoir Serde pour la lecture typée et une représentation conservant commentaires et mise en forme pour les modifications ciblées. Réserver JSON aux échanges avec les outils, avec les grands entiers sous forme de chaînes décimales si nécessaire. Soumettre tout usage de RON à un cas concret qui justifie un format supplémentaire.
+
+Rust expose les comportements, leurs paramètres autorisés et leurs invariants. Charger les fichiers au démarrage depuis des racines configurables. Toute modification d’un objet, d’une recette, d’une machine ou d’un scénario utilisant les comportements connus doit fonctionner à la prochaine ouverture avec le même exécutable.
+
+| Ensemble proposé | Contenus |
+| --- | --- |
+| Matières et industrie | Ressources, matériaux, propriétés physiques, objets, composants, produits finis, machines, bâtiments, recettes, chaînes et capacités de stockage |
+| Équipements et monde | Transports, coques, stations, modules, équipements, énergie, thermique, étoiles, corps, orbites et géologie |
+| Sociétés | Métiers, compétences, profils, besoins, organisations, technologies, arbres de recherche et paramètres économiques |
+| Règles | Difficultés, équilibrage, missions, événements, objectifs, victoires et défaites |
+| Présentation | Textes, traductions, références aux modèles, textures et sons |
+
+## Paquets, identité et résolution
+
+Chaque paquet déclare identifiant, version, auteur, description, version minimale du moteur, dépendances et plages compatibles, définitions fournies et surcharges autorisées. Le profil de partie fixe les versions sélectionnées. Refuser les dépendances manquantes, cycles et conflits de versions. Trier topologiquement puis par identifiant de paquet pour les égalités. Une surcharge doit nommer sa cible, les champs autorisés et son prédécesseur si plusieurs modifications touchent le même champ. Rejeter les collisions ambiguës.
+
+Chaque définition porte une version de schéma et un identifiant unique de forme espace:nom. Chaque segment commence par une lettre minuscule ASCII puis accepte lettres minuscules, chiffres et soulignements. Les références persistantes utilisent cet identifiant. Le libellé traduit est une référence distincte. Un déplacement de fichier ou un tri dans l’éditeur conserve toutes les relations. Les index internes typés sont reconstruits au chargement.
+
+Exemple de forme TOML envisagée pour un équipement. Le chargeur reste à développer. Le jeu d’essai complet devra inclure la traduction référencée.
+
+```toml
+schema_version = 1
+id = "space:ecope"
+name_key = "space:ecope_name"
+cargo_capacity_kg = 20000
+```
+
+| Propriété proposée | Règle de lecture |
+| --- | --- |
+| schema_version | Entier obligatoire, refuser une version inconnue |
+| id | Identifiant stable de définition de vaisseau, obligatoire |
+| name_key | Référence obligatoire de type texte traduisible |
+| cargo_capacity_kg | Entier positif en kilogrammes, conversion contrôlée vers la quantité du moteur |
+
+Une instance de L’Écope contient une identité de partie distincte, la référence de définition, sa position, son propriétaire et les identifiants de ses modules. Les instances de modules portent température, usure, état, inventaire et cycle en cours. Plusieurs exemplaires partagent la même définition immuable, y compris puissance, durée de vie, entretien et recettes compatibles.
+
+## Du générateur à la sauvegarde
+
+1. **Générer** à partir d’une graine, de flux indépendants, d’une version d’algorithme et de paramètres externes. Produire des identifiants stables pour les corps, orbites et infrastructures. Conserver les paramètres et le résultat matérialisé pour permettre l’édition.
+2. **Éditer** les définitions ou les conditions initiales. Une surcharge locale cible un identifiant et un champ déclaré modifiable. Construire une vue propre au scénario. Appliquer les changements après résolution des paquets et avant validation finale. Refuser les modifications d’identité.
+3. **Enregistrer le scénario** avec version de schéma, nom et description traduisibles, auteur, version éditoriale, difficulté, paquets requis, date initiale, graine et monde. Inclure système stellaire, politique, économie, organisations et relations, populations, agents, bâtiments, infrastructures, ressources et stocks, technologies, contraintes, calendrier, objectifs principaux et secondaires, victoire et défaite. Référencer les définitions par identifiant.
+4. **Reproduire** depuis les données matérialisées. Vérifier qu’un déplacement manuel d’astéroïde persiste après réouverture et que la partie redémarre avec la même orbite à la même époque. Une campagne décrit l’enchaînement des scénarios, les embranchements et les seules données transférables.
+5. **Sauvegarder** à une date clôturée. Conserver version du format, scénario et révision, paquets et versions, références et définitions résolues, surcharges, horloge, engagements, instances, messages, agenda, modifications voxel, flux aléatoires et position du journal. Vérifier les versions avant restauration. Exiger une migration explicite ou refuser la reprise en expliquant le conflit.
+
+## Règles déclaratives
+
+Une règle possède un identifiant, un déclencheur, une condition composée, une liste ordonnée d’actions, une priorité, une fréquence, une probabilité, un délai et une politique de répétition. Valeurs proposées en cas d’omission de paramètres facultatifs, priorité 0, probabilité 1, délai nul, exécution unique. Exiger une période strictement positive pour toute répétition périodique.
+
+Les prédicats AND et OR acceptent une liste non vide et NOT un prédicat unique. Prévoir date, franchissement de stock ou de température, panne, production cumulée, découverte, compétence et solde. Distinguer une transition de seuil d’une condition qui reste vraie. Évaluer les objectifs et événements avec la même bibliothèque.
+
+Exemple de mission. À réception d’une alerte thermique, si la foreuse fonctionne ET que la température dépasse la limite ET qu’aucune réparation n’est active, demander l’arrêt et prévenir l’équipage. Après refroidissement, présenter la reprise au joueur. Une deuxième alerte identique doit respecter la règle de répétition.
+
+Les actions autorisées passent par les commandes validées du moteur pour transférer des ressources, créer une instance, modifier un paramètre autorisé, déclencher une mission, notifier, débloquer une technologie, programmer un événement, modifier une relation ou conclure la partie. Journaliser les refus. Exposer uniquement un catalogue d’opérateurs déclarés. Réexaminer le besoin de script après observation d’un cas inexprimable.
+
+Conserver l’ordre du moteur par date et phase. À phase égale, proposer priorité croissante, identifiant stable puis séquence. Une réaction immédiate vise une phase ultérieure encore ouverte ou la prochaine date admissible. Rejeter les cycles immédiats détectables au chargement. Borner le nombre de réactions par date et la profondeur causale. En cas de dépassement, suspendre avec trace des règles impliquées. Fixer la version des tirages et enregistrer leur état.
+
+## Même validation pour les auteurs et le jeu
+
+Le catalogue partagé expose les types, les champs, les unités, les bornes, les valeurs par défaut, l’aide traduisible, les références compatibles et les droits de modification. Générer les schémas et formulaires depuis ces métadonnées. Prévoir des éditeurs de ressources, matériaux, machines, recettes, bâtiments, personnages, technologies, cartes, scénarios, missions, événements et campagnes. Le terminal, les éditeurs et le jeu appellent les mêmes opérations de lecture, modification, validation, écriture et simulation d’essai accélérée.
+
+Ordre attendu du validateur autonome, sans création d’une partie jouable.
+
+1. Analyser la syntaxe et conserver les positions. Vérifier l’enveloppe de version pour choisir le lecteur.
+2. Vérifier types, champs inconnus, unités, signes, plages, dépassements et valeurs par défaut.
+3. Indexer toutes les définitions puis résoudre les références, leur type et les dépendances en ordre stable.
+4. Vérifier la cohérence métier après surcharge, les versions compatibles et les conditions de démarrage. Par exemple, refuser un scénario qui charge 21 t dans une soute de 20 t.
+5. Rassembler les diagnostics indépendants, triés par fichier et propriété, et retourner un code d’échec en présence d’erreurs.
+
+Exemple de diagnostic attendu pour une surcharge de capacité.
+
+```text
+scenarios/sillage.toml:12:8  overrides[0].cargo_capacity_kg
+Valeur -20 kg refusée. La capacité doit être strictement positive.
+Pour une soute de 20 tonnes, saisir 20000 kg.
+```
+
+Chaque nouveau type rejoint le catalogue avec schéma versionné, documentation, exemples chargeables, valeurs par défaut pertinentes et tests positifs et négatifs. Vérifier l’aller-retour avec commentaires, les fichiers permutés, la référence manquante, le mauvais type de cible, la surcharge concurrente et la version future. Un éditeur doit pouvoir présenter tous ces diagnostics sans réimplémenter une contrainte.

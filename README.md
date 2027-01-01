@@ -17,6 +17,8 @@ Résultat attendu pour ce vol idéal avec freinage à mi-parcours, 5,61 h et 9,9
 
 ## Dossier de conception
 
+Commencer par les [directives permanentes](AGENTS.md) et [l’architecture cible](docs/architecture/README.md). Les [demandes d’évolution](docs/architecture/evolutions.md) décrivent les besoins communs aux jeux. Le [contrat des contenus](docs/architecture/contenus.md) précise les scénarios, les règles et les futurs éditeurs.
+
 - [Univers, factions et carrières](docs/specs/univers.md)
 - [Première sortie minière et critères de réussite](docs/specs/mission.md)
 - [Navigation, vaisseau et gestion thermique](docs/specs/physique.md)
