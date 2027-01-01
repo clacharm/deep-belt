@@ -6,12 +6,16 @@ Deep Belt s’appuie sur [Simwright](https://github.com/clacharm/simwright) pour
 | --- | --- |
 | sim_core | Dates en nanosecondes depuis le début du scénario, durées et agenda déterministe |
 | sim_engine | Avance du temps, activation des systèmes et émission des événements périodiques |
+| sim_content | Lecture des ressources et recettes en TOML, diagnostics |
+| sim_resources | Stocks, réservations et transferts |
+| Deep Belt, src/content.rs | Lecture des vaisseaux, réunion de tous les contenus |
+| Deep Belt, src/cargo.rs | Soute partagée entre les matériaux |
 | Deep Belt, src/navigation.rs | Calcul analytique de référence pour un transfert symétrique |
 | Deep Belt, tests/flight_calendar.rs | Vérification du calendrier de vol avec le moteur Simwright |
 
 ## Surface utilisée
 
-Le jeu déclare la seule dépendance `simwright`, à une révision fixée dans `Cargo.toml`. Il utilise `localization` pour les textes et `engine` dans l’essai de vol. `resources`, `units` et `content` sont disponibles pour la soute et les matériaux.
+Le jeu déclare la seule dépendance `simwright`, à une révision fixée dans `Cargo.toml`. Il utilise `localization` pour les textes et `engine` dans l’essai de vol. `content` et `units` servent à lire les matériaux (`src/content.rs`), `resources` à tenir la soute (`src/cargo.rs`). `industry` est disponible pour le forage et le raffinage.
 
 Le rappel de run_until collecte des faits. Les deux Tick restent périodiques au-delà de l’arrivée si on poursuit cet essai. Pour un vrai trajet, voir [A2 et la replanification](evolutions.md#a2--commandes-et-échéances-ponctuelles).
 

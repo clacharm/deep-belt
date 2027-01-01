@@ -11,7 +11,8 @@ publish = false
 [dependencies]
 clap = { version = "4", features = ["derive", "string"] }
 thiserror = "2"
-simwright = { git = "https://github.com/clacharm/simwright", rev = "a322206047878bf11496539b5d32b1e2d910888d" }
+toml = { version = "1", default-features = false, features = ["std", "parse"] }
+simwright = { git = "https://github.com/clacharm/simwright", rev = "7627fc4e23271cdac234561360b26b08a41df836" }
 
 [lints.rust]
 unsafe_code = "forbid"

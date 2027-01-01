@@ -14,6 +14,8 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 - English and French texts, one TOML file per language in `locales/`, chosen from the system or with `--lang`.
 - English names for the options; the French names still work.
 - Contributing guide.
+- First content files in `content/`: twelve raw materials and the ship L’Écope. `deep-belt validate` checks them and gives the place of every error.
+- Cargo hold shared by all materials. Its capacity is read from the ship file, so it changes without recompiling.
 - GPL-3.0-or-later license.
 
 ### Changed

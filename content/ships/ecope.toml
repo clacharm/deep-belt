@@ -1,0 +1,5 @@
+# L'Écope, le récupérateur de la première mission.
+schema_version = 1
+id = "space:ecope"
+# Masse totale de la cargaison, tous matériaux confondus.
+cargo_capacity_kg = 20_000
