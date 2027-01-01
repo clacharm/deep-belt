@@ -23,6 +23,7 @@ Press Enter to leave Sillage for the asteroid Lot 7. The camera follows the ship
 | Key | Action |
 |---|---|
 | Tab | Choose the destination, even in flight |
+| R | Fill the tank, at the dock |
 | Enter | Depart |
 | Space | Pause |
 | ↑ ↓ | Speed of time |
@@ -53,7 +54,7 @@ This is an ideal straight line: constant acceleration, turnaround at mid-course,
 
 ## Change the content
 
-Materials, ships and scenarios are text files in [`content/`](content). Change `cargo_capacity_kg` in [`content/ships/ecope.toml`](content/ships/ecope.toml), then check the folder. There is nothing to recompile:
+Materials, engines, tanks, couches, ships and scenarios are text files in [`content/`](content). Change `cargo_capacity_kg` in [`content/ships/ecope.toml`](content/ships/ecope.toml), then check the folder. There is nothing to recompile:
 
 ```bash
 cargo run --locked -- validate content
@@ -67,6 +68,12 @@ Both the station and the asteroid move. This flies the ship from Sillage to Lot 
 
 ```bash
 cargo run --locked -- fly space:lot_7
+```
+
+The ship accelerates, may coast with the engine off, then brakes. By default the flight is the shortest one the tank allows. Choose another goal with `--goal`: `propellant`, `cost` or `comfort`. This one saves propellant and arrives within a day:
+
+```bash
+cargo run --locked -- fly space:lot_7 --goal propellant --within 24
 ```
 
 ## Languages
@@ -85,6 +92,7 @@ Each language is one simple file in [`locales/`](locales). To add yours, see [ho
 - [`src/content.rs`](src/content.rs) reads the materials and the ships.
 - [`src/scenario.rs`](src/scenario.rs) reads the scenarios.
 - [`src/system.rs`](src/system.rs) moves the stations and asteroids, [`src/flight.rs`](src/flight.rs) plans a flight and [`src/game.rs`](src/game.rs) runs the game.
+- [`src/equipment.rs`](src/equipment.rs) reads the engines, tanks and couches.
 - [`src/cargo.rs`](src/cargo.rs) holds the cargo of a ship.
 - [`src/lib.rs`](src/lib.rs) exposes the simulation, independent of any display.
 - [`src/texts.rs`](src/texts.rs) loads the language files.

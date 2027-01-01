@@ -14,6 +14,9 @@ id = "space:test"
 ship = "space:ecope"
 system = "space:belt"
 station = "space:sillage"
+propellant_kg = 9000
+propellant_credits_t = 50
+hour_credits = 8
 cargo = [{ material = "space:ice", mass_kg = 500 }, { material = "space:iron_ore", mass_kg = 1500 }]
 [[dock]]
 material = "space:iron_ore"
@@ -73,7 +76,7 @@ fn cargo_may_fill_the_hold_but_not_exceed_it() {
     Content::load(&with_scenarios(&[&SCENARIO.replace("1500", "19500")])).unwrap();
     let found = errors(&with_scenarios(&[&SCENARIO.replace("1500", "20500")]));
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].starts_with("0.toml:6: cargo"), "{found:?}");
+    assert!(found[0].starts_with("0.toml:9: cargo"), "{found:?}");
 }
 
 #[test]
@@ -83,27 +86,29 @@ fn scenario_errors_give_their_place() {
         ("space:belt", "space:void", "0.toml:4: system"),
         // Un astéroïde n'a pas de quai.
         ("space:sillage", "space:lot_7", "0.toml:5: station"),
-        ("space:ice", "space:gold", "0.toml:6: cargo[0].material"),
-        ("space:ice", "space:iron_ore", "0.toml:6: cargo[1].material"),
-        ("= 500", "= 0", "0.toml:6: cargo[0].mass_kg"),
+        ("= 9000", "= 10001", "0.toml:6: propellant_kg"),
+        ("hour_credits = 8", "hour_credits = 0", "0.toml:8: hour_credits"),
+        ("space:ice", "space:gold", "0.toml:9: cargo[0].material"),
+        ("space:ice", "space:iron_ore", "0.toml:9: cargo[1].material"),
+        ("= 500", "= 0", "0.toml:9: cargo[0].mass_kg"),
         (
             "capacity_kg = 6000",
             "capacity_kg = 0",
-            "0.toml:9: dock[0].capacity_kg",
+            "0.toml:12: dock[0].capacity_kg",
         ),
         (
             "initial_kg = 1000",
             "initial_kg = 6001",
-            "0.toml:10: dock[0].initial_kg",
+            "0.toml:13: dock[0].initial_kg",
         ),
         (
             "initial_kg = 1000",
             "initial_t = 1",
-            "0.toml:10: dock[0].initial_t",
+            "0.toml:13: dock[0].initial_t",
         ),
-        ("initial_kg = 1000", "", "0.toml:7: dock[0].initial_kg"),
-        ("[[dock]]", "[dock]", "0.toml:7: dock"),
-        ("cargo = [", "cargo = [3, ", "0.toml:6: cargo[0]"),
+        ("initial_kg = 1000", "", "0.toml:10: dock[0].initial_kg"),
+        ("[[dock]]", "[dock]", "0.toml:10: dock"),
+        ("cargo = [", "cargo = [3, ", "0.toml:9: cargo[0]"),
     ] {
         let found = errors(&with_scenarios(&[&SCENARIO.replace(from, to)]));
         assert!(found[0].starts_with(expected), "{expected} / {found:?}");
@@ -114,11 +119,14 @@ fn scenario_errors_give_their_place() {
 fn a_mass_must_fit_the_stock_unit() {
     let mut sources = with_scenarios(&[&SCENARIO.replace("initial_kg = 1000", "initial_kg = 1001")]);
     for file in &mut sources.materials {
-        file.text = file.text.replace("1_000_000", "2_000_000");
+        // Le minerai de fer seulement.
+        let iron = file.text.find("space:iron_ore").unwrap();
+        let (before, after) = file.text.split_at(iron);
+        file.text = format!("{before}{}", after.replacen("1_000_000", "2_000_000", 1));
     }
     let found = errors(&sources);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].starts_with("0.toml:10: dock[0].initial_kg"), "{found:?}");
+    assert!(found[0].starts_with("0.toml:13: dock[0].initial_kg"), "{found:?}");
 }
 
 #[test]

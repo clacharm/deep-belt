@@ -35,8 +35,18 @@ fn expected_phrases_are_translated() {
     let sources = Sources::read(Path::new(root)).unwrap();
     let mut seen = BTreeSet::new();
     // Remplacer chaque valeur par une mauvaise, l'une après l'autre, déclenche toutes les phrases.
-    for kind in 0..3 {
-        let files = |sources: &Sources| [&sources.ships, &sources.systems, &sources.scenarios][kind].clone();
+    for kind in 0..6 {
+        let files = |sources: &Sources| {
+            [
+                &sources.ships,
+                &sources.systems,
+                &sources.scenarios,
+                &sources.engines,
+                &sources.tanks,
+                &sources.couches,
+            ][kind]
+                .clone()
+        };
         let text = files(&sources)[0].text.clone();
         for (index, line) in text.lines().enumerate() {
             let Some((name, _)) = line.split_once(" = ") else {
@@ -44,7 +54,14 @@ fn expected_phrases_are_translated() {
             };
             for bad in ["[]", "{}", "-1", "\"space:nowhere\"", "9_000_000_000"] {
                 let mut broken = sources.clone();
-                let file = [&mut broken.ships, &mut broken.systems, &mut broken.scenarios];
+                let file = [
+                    &mut broken.ships,
+                    &mut broken.systems,
+                    &mut broken.scenarios,
+                    &mut broken.engines,
+                    &mut broken.tanks,
+                    &mut broken.couches,
+                ];
                 let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
                 lines[index] = format!("{name} = {bad}");
                 file.into_iter().nth(kind).unwrap()[0].text = lines.join("\n");
@@ -56,7 +73,7 @@ fn expected_phrases_are_translated() {
             }
         }
     }
-    assert!(seen.len() >= 12, "{seen:?}");
+    assert!(seen.len() >= 17, "{seen:?}");
     for phrase in seen {
         let french = texts.text("fr", phrase, &[]);
         assert!(phrase == "1" || french != phrase, "{phrase}");

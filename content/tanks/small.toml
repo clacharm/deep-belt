@@ -1,0 +1,5 @@
+# Le réservoir d'origine de L'Écope. Valeurs d'essai provisoires.
+schema_version = 1
+id = "space:small_tank"
+mass_kg = 1_500
+propellant_kg = 10_000

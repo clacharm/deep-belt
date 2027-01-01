@@ -10,7 +10,7 @@ use simwright::{
 use crate::{
     cargo,
     content::{Content, Source},
-    reader::{Fields, Reader, key, kilograms},
+    reader::{Fields, Reader, key, kilograms, positive},
     system::BodyKind,
 };
 
@@ -24,6 +24,13 @@ pub struct DockStock {
     pub initial: Mass,
 }
 
+/// Prix qui servent à comparer les vols, en crédits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Prices {
+    pub propellant_t: u64,
+    pub hour: u64,
+}
+
 /// Scénario validé : ses références existent et sa cargaison tient en soute.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scenario {
@@ -35,6 +42,9 @@ pub struct Scenario {
     pub station: String,
     /// Identifiant du vaisseau du joueur.
     pub ship: String,
+    /// Propergol dans le réservoir au départ.
+    pub propellant: Mass,
+    pub prices: Prices,
     /// Cargaison de départ.
     pub cargo: Vec<(String, Mass)>,
     /// Stocks du quai.
@@ -60,6 +70,9 @@ pub(crate) fn read(
             "system",
             "station",
             "ship",
+            "propellant_kg",
+            "propellant_credits_t",
+            "hour_credits",
             "cargo",
             "dock",
         ],
@@ -83,6 +96,30 @@ pub(crate) fn read(
     let ship = reader.read(&root, "ship", "the id of a ship", |value| {
         key(value).filter(|key| content.is_none_or(|content| content.ship(key).is_some()))
     });
+
+    let whole = "a whole number of kilograms";
+    let tank = content.zip(ship.as_ref()).and_then(|(content, (ship, _))| {
+        let ship = content.ship(ship)?;
+        content.tank(&ship.tank)
+    });
+    let propellant = mass(
+        &mut reader,
+        &root,
+        "propellant_kg",
+        whole,
+        0,
+        Some(cargo::PROPELLANT),
+        content,
+    );
+    if let (Some(tank), Some((mass, line))) = (tank, propellant)
+        && mass > tank.capacity
+    {
+        let problem = Problem::Expected("at most the capacity of the tank");
+        reader.report(line, "propellant_kg", problem);
+    }
+    let credits = "a positive whole number of credits";
+    let propellant_t = reader.read(&root, "propellant_credits_t", credits, positive);
+    let hour = reader.read(&root, "hour_credits", credits, positive);
 
     let mut cargo = Vec::new();
     let mut seen = BTreeSet::new();
@@ -120,7 +157,6 @@ pub(crate) fn read(
         let material = material(&mut reader, &item, content, &mut seen);
         let name = material.as_deref();
         let capacity = mass(&mut reader, &item, "capacity_kg", POSITIVE, 1, name, content);
-        let whole = "a whole number of kilograms";
         let initial = mass(&mut reader, &item, "initial_kg", whole, 0, name, content);
         if let (Some(material), Some((capacity, _)), Some((initial, line))) = (material, capacity, initial) {
             if initial > capacity {
@@ -148,6 +184,11 @@ pub(crate) fn read(
         system,
         station,
         ship,
+        propellant: propellant?.0,
+        prices: Prices {
+            propellant_t: propellant_t?.0,
+            hour: hour?.0,
+        },
         cargo,
         dock,
     };

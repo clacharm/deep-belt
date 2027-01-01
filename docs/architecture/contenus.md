@@ -22,7 +22,7 @@ Chaque définition porte une version de schéma et un identifiant unique de form
 
 ### Formats livrés
 
-Le dossier `content/` contient quatre sortes de fichiers, lus par `src/content.rs`. `deep-belt validate [DOSSIER]` les vérifie. Les paquets, les surcharges et le reste du contenu des scénarios décrits dans ce document restent à faire.
+Le dossier `content/` contient plusieurs sortes de fichiers, une par dossier, lus par `src/content.rs`. `deep-belt validate [DOSSIER]` les vérifie. Les paquets, les surcharges et le reste du contenu des scénarios décrits dans ce document restent à faire.
 
 **Matériaux**, dans `content/materials/*.toml`. Le format est celui de `simwright::content`. Les recettes du moteur y sont aussi acceptées.
 
@@ -43,8 +43,10 @@ Une unité de stock vaut `quantum_mg` milligrammes, ici 1 kg. Une ressource comp
 schema_version = 1
 id = "space:ecope"
 cargo_capacity_kg = 20_000
-dry_mass_kg = 30_000
-thrust_n = 5_000
+dry_mass_kg = 24_000
+engine = "space:worn_engine"
+tank = "space:small_tank"
+couch = "space:plain_seats"
 ```
 
 | Propriété | Règle de lecture |
@@ -52,10 +54,21 @@ thrust_n = 5_000
 | schema_version | Entier obligatoire, refuser une version inconnue |
 | id | Identifiant stable de définition de vaisseau, obligatoire |
 | cargo_capacity_kg | Entier strictement positif en kilogrammes, tous matériaux confondus, conversion contrôlée vers la quantité du moteur |
-| dry_mass_kg | Entier strictement positif en kilogrammes, masse sans cargaison |
-| thrust_n | Entier strictement positif en newtons, poussée du moteur |
+| dry_mass_kg | Entier strictement positif en kilogrammes, masse sans équipement, ni propergol, ni cargaison |
+| engine, tank, couch | Identifiants du moteur, du réservoir et des couchettes d’origine |
 
 Tous les champs sont obligatoires et un champ inconnu est refusé.
+
+**Équipements**, un par fichier, lus par `src/equipment.rs`. Chacun a `schema_version`, `id` et `mass_kg`, et ses propres champs, tous entiers et strictement positifs.
+
+| Dossier | Champ | Sens |
+| --- | --- | --- |
+| `content/engines/` | thrust_n | Poussée maximale, en newtons |
+| `content/engines/` | exhaust_m_s | Vitesse d’éjection : plus elle est grande, moins le moteur consomme |
+| `content/tanks/` | propellant_kg | Propergol contenu dans le réservoir plein |
+| `content/couches/` | sustained_milli_g | Accélération supportée longtemps, en millièmes de la pesanteur terrestre |
+
+Le propergol est le matériau `space:propellant`, compté au kilogramme. Cet identifiant est réservé par le jeu.
 
 **Systèmes**, dans `content/systems/*.toml`, un par fichier, lus par `src/system.rs`.
 
@@ -91,6 +104,9 @@ id = "space:first_trip"
 system = "space:belt"
 station = "space:sillage"
 ship = "space:ecope"
+propellant_kg = 10_000
+propellant_credits_t = 50
+hour_credits = 8
 cargo = [{ material = "space:ice", mass_kg = 500 }]
 
 [[dock]]
@@ -104,6 +120,8 @@ initial_kg = 10_000
 | system | Identifiant d’un système existant |
 | station | Lieu de départ, une station de ce système. Le quai s’y trouve |
 | ship | Identifiant d’un vaisseau existant |
+| propellant_kg | Propergol au départ, de zéro à la capacité du réservoir |
+| propellant_credits_t, hour_credits | Prix d’une tonne de propergol et d’une heure de vol, strictement positifs, pour comparer les vols |
 | cargo | Cargaison de départ, liste vide admise. Chaque matériau une fois, masse strictement positive. Le total tient dans la soute |
 | dock | Stocks du quai. Chaque matériau une fois, `capacity_kg` strictement positif, `initial_kg` entre zéro et `capacity_kg` |
 

@@ -21,7 +21,7 @@ Deep Belt s’appuie sur [Simwright](https://github.com/clacharm/simwright) pour
 
 Le jeu déclare la seule dépendance `simwright`, à une révision fixée dans `Cargo.toml`. Il utilise `localization` pour les textes et `engine` dans l’essai de vol. `content` et `units` servent à lire les matériaux (`src/content.rs`), `resources` à tenir la soute (`src/cargo.rs`). `industry` est disponible pour le forage et le raffinage.
 
-Le rappel de run_until collecte des faits. Les deux Tick restent périodiques au-delà de l’arrivée si on poursuit cet essai. Un vrai vol (`src/game.rs`) prend deux rendez-vous, retournement et arrivée, avec `Engine::schedule`, et les annule si le pilote change de cap.
+Le rappel de run_until collecte des faits. Les deux Tick restent périodiques au-delà de l’arrivée si on poursuit cet essai. Un vrai vol (`src/game.rs`) prend trois rendez-vous, coupure du moteur, freinage et arrivée, avec `Engine::schedule`, et les annule si le pilote change de cap.
 
 La [spécification commune](https://github.com/clacharm/simwright/blob/main/docs/specifications.md) envisage sim_units, sim_resources, sim_industry, sim_logistics, sim_economy, sim_agents, sim_energy, sim_thermal et sim_persistence. Examiner sim_content et sim_scenario pour les données, sim_generation, sim_voxel et sim_orbital pour le monde, puis sim_hydrodynamics pour les besoins sous-marins. Vérifier ces pistes avant de créer des modules équivalents. Le calcul actuel sert de référence analytique. La bibliothèque de partie appellera directement le moteur indépendamment du client.
 

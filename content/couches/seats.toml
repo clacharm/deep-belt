@@ -1,0 +1,6 @@
+# Les sièges d'origine de L'Écope : une gravité terrestre pendant tout le vol, pas plus.
+schema_version = 1
+id = "space:plain_seats"
+mass_kg = 500
+# Accélération supportée longtemps, en millièmes de la gravité terrestre.
+sustained_milli_g = 1_000

@@ -61,3 +61,9 @@ quantum_mg = 1_000_000
 id = "space:titanium_ore"
 unit = "kilogram"
 quantum_mg = 1_000_000
+
+# Propergol des moteurs. Cet identifiant est celui que le jeu cherche pour remplir les réservoirs.
+[[resources]]
+id = "space:propellant"
+unit = "kilogram"
+quantum_mg = 1_000_000
