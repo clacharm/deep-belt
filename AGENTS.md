@@ -8,3 +8,9 @@ Lire [l’architecture](docs/architecture/README.md), [le contrat moteur](docs/a
 4. Externaliser les contenus et scénarios en TOML versionné. Séparer définitions immuables, instances et traductions. Partager lecture, écriture, validation et métadonnées entre jeu, terminal et éditeurs.
 5. Pour chaque type livré, fournir schéma, unités, contraintes, exemple fonctionnel, documentation et tests de chargement valides et invalides. Vérifier les changements de données sans recompilation.
 6. Actualiser le contrat d’intégration, les critères de recette et les décisions. Lancer scripts/ci.sh controles et, avec le dépôt voisin, cargo test --manifest-path integration/moteur/Cargo.toml --locked.
+
+## Suivi du projet
+
+- À la reprise, lire `apmp resume`, contrôler la branche et examiner les modifications locales.
+- Après chaque étape cohérente vérifiée, relire le diff et créer un commit ciblé en anglais. Conserver les changements indépendants dans des commits distincts.
+- Consigner les décisions durables et leurs motifs dans la documentation du dépôt. Actualiser la mémoire locale APMP à chaque jalon et en fin de session avec le commit, les contrôles, les blocages et la prochaine action. Vérifier avec `apmp validate`.
