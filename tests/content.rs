@@ -24,6 +24,7 @@ fn errors(materials: &[(&str, &str)], ships: &[(&str, &str)]) -> Vec<String> {
     let sources = Sources {
         materials: all(materials),
         ships: all(ships),
+        ..Sources::default()
     };
     let errors = Content::load(&sources).unwrap_err();
     errors.iter().map(ToString::to_string).collect()
@@ -41,7 +42,8 @@ fn shipped_content_is_valid_and_named() {
     let keys = content
         .materials()
         .map(|material| &material.key)
-        .chain(content.ships().map(|ship| &ship.key));
+        .chain(content.ships().map(|ship| &ship.key))
+        .chain(content.scenarios().map(|scenario| &scenario.key));
     for key in keys {
         for language in texts.languages() {
             assert!(
@@ -101,7 +103,7 @@ fn duplicates_are_refused_and_all_errors_come_together() {
 #[test]
 fn hold_changes_without_recompiling() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("content");
-    for kind in ["materials", "ships"] {
+    for kind in ["materials", "ships", "scenarios"] {
         fs::create_dir_all(root.join(kind)).unwrap();
     }
     fs::copy(

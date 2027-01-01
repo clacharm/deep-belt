@@ -1,16 +1,20 @@
-//! Contenus du jeu : matériaux et vaisseaux, lus dans des fichiers TOML.
+//! Contenus du jeu : matériaux, vaisseaux et scénarios, lus dans des fichiers TOML.
 //!
-//! Le moteur lit les matériaux et les recettes. Il ne connaît pas les vaisseaux : leur lecture est ici,
-//! avec les mêmes diagnostics. Format des fichiers : `docs/architecture/contenus.md`.
+//! Le moteur lit les matériaux et les recettes. Il ne connaît ni les vaisseaux ni les scénarios :
+//! le jeu les lit lui-même, avec les mêmes diagnostics. Format des fichiers : `docs/architecture/contenus.md`.
 
 use std::{collections::BTreeMap, fs, io, path::Path};
 
 use simwright::{
-    content::{Catalog, Diagnostic, Problem, Resource, SCHEMA_VERSION},
+    content::{Catalog, Diagnostic, Problem, Resource},
     resources::ResourceId,
     units::Mass,
 };
-use toml::de::{DeTable, DeValue};
+
+use crate::{
+    reader::{Reader, key, kilograms},
+    scenario::{self, Scenario},
+};
 
 /// Place en soute. Le jeu la définit lui-même : elle ne se trouve pas dans les fichiers de contenu.
 const CARGO_SPACE: &str = "space:cargo_space";
@@ -31,10 +35,11 @@ pub struct Source {
 pub struct Sources {
     pub materials: Vec<Source>,
     pub ships: Vec<Source>,
+    pub scenarios: Vec<Source>,
 }
 
 impl Sources {
-    /// Lit les `.toml` de `materials/` et de `ships/` dans `root`.
+    /// Lit les `.toml` de `materials/`, `ships/` et `scenarios/` dans `root`.
     ///
     /// # Errors
     /// Rend le chemin et la cause si un dossier ou un fichier est illisible.
@@ -42,6 +47,7 @@ impl Sources {
         Ok(Self {
             materials: read_directory(root, "materials")?,
             ships: read_directory(root, "ships")?,
+            scenarios: read_directory(root, "scenarios")?,
         })
     }
 }
@@ -87,6 +93,7 @@ pub struct Content {
     catalog: Catalog,
     cargo_space: ResourceId,
     ships: BTreeMap<String, Ship>,
+    scenarios: BTreeMap<String, Scenario>,
 }
 
 impl Content {
@@ -103,15 +110,27 @@ impl Content {
             Ok(catalog) => (Some(catalog), Vec::new()),
             Err(errors) => (None, errors),
         };
-        let ships = load_ships(&sources.ships, &mut errors);
-        match catalog.and_then(|catalog| Some((catalog.resource_id(CARGO_SPACE)?, catalog))) {
-            Some((cargo_space, catalog)) if errors.is_empty() => Ok(Self {
+        let ships = collect(&sources.ships, &mut errors, read_ship, |ship| &ship.key);
+        // Les références d'un scénario se contrôlent seulement sur des matériaux et des vaisseaux valides.
+        let mut content = catalog
+            .filter(|_| errors.is_empty())
+            .and_then(|catalog| Some((catalog.resource_id(CARGO_SPACE)?, catalog)))
+            .map(|(cargo_space, catalog)| Self {
                 catalog,
                 cargo_space,
                 ships,
-            }),
-            _ => Err(errors),
+                scenarios: BTreeMap::new(),
+            });
+        let scenarios = collect(
+            &sources.scenarios,
+            &mut errors,
+            |source, errors| scenario::read(source, content.as_ref(), errors),
+            |scenario| &scenario.key,
+        );
+        if let Some(content) = &mut content {
+            content.scenarios = scenarios;
         }
+        content.filter(|_| errors.is_empty()).ok_or(errors)
     }
 
     /// Catalogue du moteur : ressources et recettes.
@@ -137,124 +156,60 @@ impl Content {
         self.ships.get(key)
     }
 
+    /// Scénarios dans l'ordre des identifiants.
+    pub fn scenarios(&self) -> impl Iterator<Item = &Scenario> {
+        self.scenarios.values()
+    }
+
+    #[must_use]
+    pub fn scenario(&self, key: &str) -> Option<&Scenario> {
+        self.scenarios.get(key)
+    }
+
     pub(crate) fn cargo_space(&self) -> ResourceId {
         self.cargo_space
     }
 }
 
-fn load_ships(sources: &[Source], errors: &mut Vec<Diagnostic>) -> BTreeMap<String, Ship> {
-    let mut ships = BTreeMap::new();
-    let mut places = BTreeMap::<String, (&str, usize)>::new();
+/// Range les définitions d'une même sorte. Refuse deux fois le même identifiant.
+fn collect<T>(
+    sources: &[Source],
+    errors: &mut Vec<Diagnostic>,
+    read: impl Fn(&Source, &mut Vec<Diagnostic>) -> Option<(T, usize)>,
+    key: impl Fn(&T) -> &String,
+) -> BTreeMap<String, T> {
+    let mut found = BTreeMap::<String, (T, &str, usize)>::new();
     for source in sources {
-        let Some((ship, line)) = read_ship(source, errors) else {
+        let Some((item, line)) = read(source, errors) else {
             continue;
         };
-        if let Some((file, first)) = places.get(&ship.key) {
+        if let Some((_, file, first)) = found.get(key(&item)) {
             let problem = Problem::Duplicate {
                 file: (*file).to_owned(),
                 line: *first,
             };
-            errors.push(diagnostic(source, line, "id", problem));
+            Reader::new(source, errors).report(line, "id", problem);
             continue;
         }
-        places.insert(ship.key.clone(), (&source.name, line));
-        ships.insert(ship.key.clone(), ship);
+        found.insert(key(&item).clone(), (item, &source.name, line));
     }
-    ships
+    found.into_iter().map(|(key, (item, ..))| (key, item)).collect()
 }
 
 /// Rend le vaisseau et la ligne de son identifiant.
 fn read_ship(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Ship, usize)> {
-    let line_at = |offset: usize| {
-        1 + source
-            .text
-            .bytes()
-            .take(offset)
-            .filter(|byte| *byte == b'\n')
-            .count()
-    };
-    let table = match DeTable::parse(&source.text) {
-        Ok(table) => table.into_inner(),
-        Err(error) => {
-            let line = line_at(error.span().map_or(0, |span| span.start));
-            let problem = Problem::Syntax(error.message().to_owned());
-            errors.push(diagnostic(source, line, "", problem));
-            return None;
-        }
-    };
-
-    let (mut version, mut key, mut capacity) = (None, None, None);
     let before = errors.len();
-    for (name, value) in &table {
-        let name = name.get_ref().as_ref();
-        let line = line_at(value.span().start);
-        let value = value.get_ref();
-        let problem = match name {
-            "schema_version" => {
-                version = Some(());
-                (integer(value) != Some(SCHEMA_VERSION)).then_some(Problem::Expected("1"))
-            }
-            "id" => {
-                let text = value.as_str().filter(|text| is_key(text));
-                key = Some((text.unwrap_or_default().to_owned(), line));
-                text.is_none().then_some(Problem::Expected("space:name"))
-            }
-            "cargo_capacity_kg" => {
-                let mass = integer(value)
-                    .filter(|kilograms| *kilograms > 0)
-                    .and_then(Mass::from_kilograms);
-                capacity = Some(mass.unwrap_or(Mass::from_milligrams(0)));
-                mass.is_none()
-                    .then_some(Problem::Expected("a positive whole number of kilograms"))
-            }
-            _ => Some(Problem::Unknown),
-        };
-        errors.extend(problem.map(|problem| diagnostic(source, line, name, problem)));
-    }
-    for (name, missing) in [
-        ("schema_version", version.is_none()),
-        ("id", key.is_none()),
-        ("cargo_capacity_kg", capacity.is_none()),
-    ] {
-        if missing {
-            errors.push(diagnostic(source, 1, name, Problem::Missing));
-        }
-    }
+    let mut reader = Reader::new(source, errors);
+    let table = reader.parse()?;
+    let root = reader.root(&table, &["schema_version", "id", "cargo_capacity_kg"]);
+    let id = reader.read(&root, "id", "space:name", key);
+    let expected = "a positive whole number of kilograms";
+    let capacity = reader.read(&root, "cargo_capacity_kg", expected, |value| {
+        kilograms(value).filter(|mass| mass.milligrams() > 0)
+    });
     if errors.len() > before {
         return None;
     }
-    let (key, line) = key?;
-    Some((
-        Ship {
-            key,
-            cargo_capacity: capacity?,
-        },
-        line,
-    ))
-}
-
-fn diagnostic(source: &Source, line: usize, path: &str, problem: Problem) -> Diagnostic {
-    Diagnostic {
-        file: source.name.clone(),
-        line,
-        path: path.to_owned(),
-        problem,
-    }
-}
-
-fn integer(value: &DeValue<'_>) -> Option<u64> {
-    let integer = value.as_integer()?;
-    u64::from_str_radix(integer.as_str(), integer.radix()).ok()
-}
-
-/// Forme `espace:nom`, en minuscules ASCII, chiffres et soulignements.
-fn is_key(text: &str) -> bool {
-    let segment = |part: &str| {
-        part.starts_with(|first: char| first.is_ascii_lowercase())
-            && part
-                .bytes()
-                .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_'))
-    };
-    text.split_once(':')
-        .is_some_and(|(space, name)| segment(space) && segment(name))
+    let ((key, line), (cargo_capacity, _)) = (id?, capacity?);
+    Some((Ship { key, cargo_capacity }, line))
 }

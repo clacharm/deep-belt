@@ -3,6 +3,8 @@
 //! Le moteur borne chaque ressource séparément. Dans une soute, tous les matériaux partagent la même place :
 //! cette place est donc une ressource, prise au chargement et rendue au déchargement.
 
+use std::collections::BTreeMap;
+
 use simwright::{
     resources::{InventoryId, Line, Refusal, ResourceId, Stores},
     units::Mass,
@@ -15,6 +17,8 @@ use crate::content::{Content, Ship};
 pub enum CargoError {
     #[error("matériau inconnu : {0}")]
     UnknownMaterial(String),
+    #[error("vaisseau inconnu : {0}")]
+    UnknownShip(String),
     /// La masse n'est pas un nombre entier d'unités de stock.
     #[error("masse non entière dans l'unité de stock")]
     Indivisible,
@@ -39,19 +43,39 @@ pub struct Hold {
 }
 
 impl Hold {
-    /// Crée une soute vide, ouverte à tous les matériaux du catalogue.
+    /// Crée une soute qui contient `cargo`, ouverte à tous les matériaux du catalogue.
     ///
     /// # Errors
-    /// Rend le refus du moteur.
-    pub fn new(stores: &mut Stores, content: &Content, ship: &Ship) -> Result<Self, CargoError> {
+    /// Refuse un matériau inconnu ou répété, une masse indivisible ou une cargaison trop lourde.
+    pub fn new(
+        stores: &mut Stores,
+        content: &Content,
+        ship: &Ship,
+        cargo: &[(String, Mass)],
+    ) -> Result<Self, CargoError> {
         let space = content.cargo_space();
         let inventory = stores.add_inventory()?;
         let capacity = amount(content, space, ship.cargo_capacity)?;
-        stores.open(inventory, space, capacity, capacity)?;
+        let mut free = capacity;
+        let mut initial = BTreeMap::new();
+        for (key, mass) in cargo {
+            let id = material_id(content, key)?;
+            free = free
+                .checked_sub(amount(content, space, *mass)?)
+                .ok_or(CargoError::Full { free_kg: free })?;
+            if initial
+                .insert(key.as_str(), amount(content, id, *mass)?)
+                .is_some()
+            {
+                return Err(Refusal::AlreadyStored(inventory, id).into());
+            }
+        }
+        stores.open(inventory, space, capacity, free)?;
         for material in content.materials() {
             let id = material_id(content, &material.key)?;
             // La place commune arrête le chargement avant cette borne.
-            stores.open(inventory, id, u64::MAX, 0)?;
+            let quantity = initial.get(material.key.as_str()).copied().unwrap_or(0);
+            stores.open(inventory, id, u64::MAX, quantity)?;
         }
         Ok(Self { inventory, space })
     }
@@ -135,7 +159,7 @@ impl Hold {
     }
 }
 
-fn material_id(content: &Content, key: &str) -> Result<ResourceId, CargoError> {
+pub(crate) fn material_id(content: &Content, key: &str) -> Result<ResourceId, CargoError> {
     content
         .catalog()
         .resource_id(key)
@@ -143,7 +167,7 @@ fn material_id(content: &Content, key: &str) -> Result<ResourceId, CargoError> {
         .ok_or_else(|| CargoError::UnknownMaterial(key.to_owned()))
 }
 
-fn amount(content: &Content, id: ResourceId, mass: Mass) -> Result<u64, CargoError> {
+pub(crate) fn amount(content: &Content, id: ResourceId, mass: Mass) -> Result<u64, CargoError> {
     content
         .catalog()
         .resource(id)

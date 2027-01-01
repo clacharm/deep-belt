@@ -103,6 +103,14 @@ fn validate(root: &Path, texts: &Translations, language: &str) -> ExitCode {
             )
         );
     }
+    for scenario in content.scenarios() {
+        let name = texts.text(language, &scenario.key, &[]);
+        let ship = texts.text(language, &scenario.ship, &[]);
+        println!(
+            "{}",
+            texts.text(language, "content.scenario", &[("name", &name), ("ship", &ship)])
+        );
+    }
     ExitCode::SUCCESS
 }
 

@@ -28,13 +28,13 @@ This is an ideal straight line: constant acceleration, turnaround at mid-course,
 
 ## Change the content
 
-Materials and ships are text files in [`content/`](content). Change `cargo_capacity_kg` in [`content/ships/ecope.toml`](content/ships/ecope.toml), then check the folder. There is nothing to recompile:
+Materials, ships and scenarios are text files in [`content/`](content). Change `cargo_capacity_kg` in [`content/ships/ecope.toml`](content/ships/ecope.toml), then check the folder. There is nothing to recompile:
 
 ```bash
 cargo run --locked -- validate content
 ```
 
-The command lists the materials and the ships, or gives the file and line of every error. The format is described in the [content rules](docs/architecture/contenus.md), in French.
+The command lists the materials, the ships and the scenarios, or gives the file and line of every error. The format is described in the [content rules](docs/architecture/contenus.md), in French.
 
 ## Languages
 
@@ -50,6 +50,7 @@ Each language is one simple file in [`locales/`](locales). To add yours, see [ho
 
 - [`src/navigation.rs`](src/navigation.rs) computes the flight.
 - [`src/content.rs`](src/content.rs) reads the materials and the ships.
+- [`src/scenario.rs`](src/scenario.rs) reads the scenarios and starts a game.
 - [`src/cargo.rs`](src/cargo.rs) holds the cargo of a ship.
 - [`src/lib.rs`](src/lib.rs) exposes the simulation, independent of any display.
 - [`src/texts.rs`](src/texts.rs) loads the language files.
