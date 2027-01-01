@@ -33,3 +33,7 @@ Commencer par les [directives permanentes](AGENTS.md) et [l’architecture cible
 Le moteur physique prévu est `../Moteur_commun`. Son horloge pilote déjà un essai de vol dans un paquet Cargo séparé. Pour le rejouer avec les deux dossiers côte à côte, lancer `cargo test --manifest-path integration/moteur/Cargo.toml --locked`.
 
 Projet généré avec Copier depuis `../modeles-projets`, modèle Rust v1.1.0, niveau 3. Exécuter `scripts/ci.sh controles` pour le formatage, Clippy et les tests. Le script complet demande aussi cargo-llvm-cov et cargo-deny.
+
+## Licence
+
+Copyright (C) 2027 Cédric Lacharmoise. Code publié sous licence [GPL-3.0](LICENSE) (`GPL-3.0-or-later`).

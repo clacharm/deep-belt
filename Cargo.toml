@@ -3,6 +3,7 @@ name = "deep-belt"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
+license = "GPL-3.0-or-later"
 description = "Jeu de simulation spatiale, de prospection minière et de commerce dans un système solaire en mouvement."
 # Jamais envoyé sur crates.io par accident. Retirer pour publier.
 publish = false
