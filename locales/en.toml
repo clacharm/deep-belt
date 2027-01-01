@@ -1,0 +1,16 @@
+# Keep the keys on the left and the {names} in braces. Translate the text on the right.
+schema_version = 1
+locale = "en"
+
+[messages]
+"help.about" = "Estimates a flight with turnaround at mid-course, without gravity."
+"help.distance" = "Distance in kilometres"
+"help.gravity" = "Acceleration, in multiples of standard gravity"
+"help.usage" = "Usage:"
+"help.arguments" = "Arguments:"
+"help.options" = "Options:"
+"help.lang" = "Language of the texts, such as en or fr"
+"help.help" = "Show this help"
+"help.version" = "Show the version"
+"flight.result" = "Duration: {hours} h | Top speed: {speed} km/s"
+"flight.invalid" = "Error: distance and acceleration must be positive, finite numbers within range"
