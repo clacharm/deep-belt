@@ -1,0 +1,12 @@
+# Écrit par Copier. Ne pas modifier : `uvx copier update` s'en sert.
+_commit: v1.1.0
+_src_path: ../modeles-projets
+apmp: true
+description: Jeu de simulation spatiale, de prospection minière et de commerce dans
+    un système solaire en mouvement.
+forge: github
+langage: rust
+licence: aucune
+niveau: 3
+nom: deep-belt
+projet: Deep Belt
