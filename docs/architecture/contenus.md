@@ -20,21 +20,40 @@ Chaque paquet déclare identifiant, version, auteur, description, version minima
 
 Chaque définition porte une version de schéma et un identifiant unique de forme espace:nom. Chaque segment commence par une lettre minuscule ASCII puis accepte lettres minuscules, chiffres et soulignements. Les références persistantes utilisent cet identifiant. Le libellé traduit est une référence distincte. Un déplacement de fichier ou un tri dans l’éditeur conserve toutes les relations. Les index internes typés sont reconstruits au chargement.
 
-Exemple de forme TOML envisagée pour un équipement. Le chargeur reste à développer. Le jeu d’essai complet devra inclure la traduction référencée.
+### Formats livrés
+
+Le dossier `content/` contient deux sortes de fichiers, lus par `src/content.rs`. `deep-belt validate [DOSSIER]` les vérifie. Les paquets, surcharges et scénarios décrits dans ce document restent à faire.
+
+**Matériaux**, dans `content/materials/*.toml`. Le format est celui de `simwright::content`. Les recettes du moteur y sont aussi acceptées.
+
+```toml
+schema_version = 1
+
+[[resources]]
+id = "space:iron_ore"
+unit = "kilogram"
+quantum_mg = 1_000_000
+```
+
+Une unité de stock vaut `quantum_mg` milligrammes, ici 1 kg. L’identifiant `space:cargo_space` est réservé par le jeu pour la place en soute.
+
+**Vaisseaux**, dans `content/ships/*.toml`, un par fichier.
 
 ```toml
 schema_version = 1
 id = "space:ecope"
-name_key = "space:ecope_name"
-cargo_capacity_kg = 20000
+cargo_capacity_kg = 20_000
 ```
 
-| Propriété proposée | Règle de lecture |
+| Propriété | Règle de lecture |
 | --- | --- |
 | schema_version | Entier obligatoire, refuser une version inconnue |
 | id | Identifiant stable de définition de vaisseau, obligatoire |
-| name_key | Référence obligatoire de type texte traduisible |
-| cargo_capacity_kg | Entier positif en kilogrammes, conversion contrôlée vers la quantité du moteur |
+| cargo_capacity_kg | Entier strictement positif en kilogrammes, tous matériaux confondus, conversion contrôlée vers la quantité du moteur |
+
+Tous les champs sont obligatoires et un champ inconnu est refusé.
+
+**Nom affiché.** Décision du 01/01/2027 : la clé du texte dans `locales/` est l’identifiant de la définition. Le champ `name_key` envisagé au départ est abandonné, car le format des ressources du moteur ne l’accepte pas et une seule règle vaut pour tous les contenus. Les langues sont incluses dans le programme : un matériau ajouté sans recompiler fonctionne, mais son nom traduit attend la version suivante.
 
 Une instance de L’Écope contient une identité de partie distincte, la référence de définition, sa position, son propriétaire et les identifiants de ses modules. Les instances de modules portent température, usure, état, inventaire et cycle en cours. Plusieurs exemplaires partagent la même définition immuable, y compris puissance, durée de vie, entretien et recettes compatibles.
 

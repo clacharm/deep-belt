@@ -6,7 +6,7 @@ You leave a mining station in a salvage ship bought on credit. On board, the dri
 
 **Deep Belt** is a space simulation game about prospecting, mining and trading in a moving solar system. The name is provisional.
 
-**Status: early prototype, not playable yet.** The only program is a flight calculator, used to design the game. The first mining mission is specified but not written.
+**Status: early prototype, not playable yet.** The program has a flight calculator, used to design the game, and a checker for the content files. The first mining mission is specified but not written.
 
 ## Try the flight calculator
 
@@ -26,6 +26,16 @@ Duration: 5.61 h | Top speed: 9.90 km/s
 
 This is an ideal straight line: constant acceleration, turnaround at mid-course, constant braking, no gravity.
 
+## Change the content
+
+Materials and ships are text files in [`content/`](content). Change `cargo_capacity_kg` in [`content/ships/ecope.toml`](content/ships/ecope.toml), then check the folder. There is nothing to recompile:
+
+```bash
+cargo run --locked -- validate content
+```
+
+The command lists the materials and the ships, or gives the file and line of every error. The format is described in the [content rules](docs/architecture/contenus.md), in French.
+
 ## Languages
 
 The program speaks English and French. It follows the language of your system, or the `--lang` option:
@@ -39,6 +49,8 @@ Each language is one simple file in [`locales/`](locales). To add yours, see [ho
 ## Code
 
 - [`src/navigation.rs`](src/navigation.rs) computes the flight.
+- [`src/content.rs`](src/content.rs) reads the materials and the ships.
+- [`src/cargo.rs`](src/cargo.rs) holds the cargo of a ship.
 - [`src/lib.rs`](src/lib.rs) exposes the simulation, independent of any display.
 - [`src/texts.rs`](src/texts.rs) loads the language files.
 - [`src/main.rs`](src/main.rs) is the command-line program.
@@ -47,7 +59,7 @@ Each language is one simple file in [`locales/`](locales). To add yours, see [ho
 
 ## Shared engine
 
-Deep Belt is built on [Simwright](https://github.com/clacharm/simwright), a simulation engine shared with [Objectif Noël](https://github.com/clacharm/objectif-noel). Cargo downloads it at the version set in `Cargo.toml`. Today the game uses its translations, and a test checks flight events with its clock. To work with the engine, read its [user guide](https://github.com/clacharm/simwright/blob/main/docs/USING.md).
+Deep Belt is built on [Simwright](https://github.com/clacharm/simwright), a simulation engine shared with [Objectif Noël](https://github.com/clacharm/objectif-noel). Cargo downloads it at the version set in `Cargo.toml`. Today the game uses its translations, its content catalogue and its stocks, and a test checks flight events with its clock. To work with the engine, read its [user guide](https://github.com/clacharm/simwright/blob/main/docs/USING.md).
 
 ## Design documents
 

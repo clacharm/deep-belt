@@ -10,6 +10,12 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 
 **Impact et recette.** Partager les conversions avec les recettes de jouets. Conserver les identifiants propres à chaque jeu dans ses paquets. Charger les mêmes définitions en ordre inverse et comparer les références. Une recette inconnue doit échouer avant la création du monde.
 
+**État au 01/01/2027**, révision `7627fc4e`. `content::Catalog` charge ressources et recettes. Deep Belt lit ses vaisseaux lui-même dans `src/content.rs`, avec le type `content::Diagnostic` du moteur. Il manque :
+
+- un moyen d’enregistrer un type propre au jeu, avec ses champs, unités et bornes ;
+- une fonction publique pour vérifier un identifiant `espace:nom`, réécrite dans le jeu en attendant ;
+- une clé de traduction pour `content::Problem`, comme `key()` sur les autres erreurs : les diagnostics s’affichent seulement en anglais.
+
 ## A2 · Commandes et échéances ponctuelles
 
 **Besoin.** Une arrivée peut être déplacée après une panne. Une livraison à l’usine peut subir le même retard. La façade actuelle pilote des systèmes périodiques et leur activation. Un vol exige une échéance unique et révisable, y compris à une date hors période.
@@ -25,6 +31,11 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 **Interface proposée.** Demander une réservation par opération, entrées, sorties, capacité et échéance. Obtenir un engagement ou un refus typé. Terminer ou libérer une seule fois. Prévoir un point de validation commun pour appliquer le changement de volume spatial et les transferts de masse au même instant. Avant écriture, contrôler les versions du front de taille, les quantités, l’énergie et les destinations des rejets.
 
 **Impact et recette.** Pour deux foreuses visant le même bloc, une seule acquiert la matière. Une soute saturée laisse la roche intacte. Une reprise après engagement ne débite rien deux fois. Appliquer le même contrôle à une machine recevant les dernières pièces de bois.
+
+**État au 01/01/2027**, révision `7627fc4e`. `resources::Stores` réserve entrées et sorties en une fois. Il manque :
+
+- **une capacité commune à plusieurs ressources.** `Stores::open` borne chaque ressource séparément, alors que 20 t de soute se partagent entre tous les matériaux. Deep Belt représente la place libre par une ressource, prise au chargement et rendue au déchargement (`src/cargo.rs`). Contrat souhaité : une capacité par inventaire, avec le poids de chaque ressource, et un refus qui donne la place restante. Un entrepôt de l’usine a le même besoin. Essai de réception : `tests/cargo.rs` ;
+- **un échange daté de plusieurs lignes.** `Command::Transfer` déplace une seule ligne. Un chargement pendant la simulation doit aussi prendre la place en soute au même instant. En attendant, `Hold` agit sur les stocks entre deux avances du temps.
 
 ## A4 · Puissance, thermique et maintenance
 

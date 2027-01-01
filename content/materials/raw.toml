@@ -1,0 +1,63 @@
+# Matières premières extraites des astéroïdes. Format : docs/architecture/contenus.md.
+# Une unité de stock vaut quantum_mg : ici 1 kg.
+schema_version = 1
+
+[[resources]]
+id = "space:aluminium_ore"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:carbon"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:cobalt_ore"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:ice"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:iron_ore"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:magnesium_ore"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:methane"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:nickel_ore"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:nitrogen_compounds"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:platinoid_ore"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:silicates"
+unit = "kilogram"
+quantum_mg = 1_000_000
+
+[[resources]]
+id = "space:titanium_ore"
+unit = "kilogram"
+quantum_mg = 1_000_000
