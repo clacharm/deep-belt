@@ -1,0 +1,16 @@
+# Garder les clés à gauche et les {noms} entre accolades. Traduire le texte à droite.
+schema_version = 1
+locale = "fr"
+
+[messages]
+"help.about" = "Estime un trajet avec retournement à mi-distance, hors gravité."
+"help.distance" = "Distance en kilomètres"
+"help.gravity" = "Accélération en multiples de la gravité standard"
+"help.usage" = "Utilisation :"
+"help.arguments" = "Arguments :"
+"help.options" = "Options :"
+"help.lang" = "Langue des textes, par exemple fr ou en"
+"help.help" = "Afficher cette aide"
+"help.version" = "Afficher la version"
+"flight.result" = "Durée : {hours} h | Vitesse maximale : {speed} km/s"
+"flight.invalid" = "Erreur : distance et accélération positives et finies requises, dans les limites du calcul"

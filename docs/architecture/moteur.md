@@ -1,6 +1,6 @@
 # Physique et temps simulé avec Moteur_commun
 
-Deep Belt s’appuie sur le projet Rust voisin [Moteur_commun](../../../Moteur_commun/README.md) pour sa simulation physique. Le moteur est en phase 1. Son espace de travail fournit déjà deux bibliothèques utilisables sans interface graphique.
+Deep Belt s’appuie sur le projet Rust voisin [Moteur_commun](https://github.com/clacharm/moteur-commun/blob/main/README.md) pour sa simulation physique. Le moteur est en phase 1. Son espace de travail fournit déjà deux bibliothèques utilisables sans interface graphique.
 
 | Composant | Responsabilité actuelle |
 | --- | --- |
@@ -11,11 +11,11 @@ Deep Belt s’appuie sur le projet Rust voisin [Moteur_commun](../../../Moteur_c
 
 ## Surface vérifiée en phase 1
 
-Le [manifeste](../../../Moteur_commun/Cargo.toml) déclare sim_core et sim_engine. Le [noyau](../../../Moteur_commun/crates/sim_core/src/lib.rs) ordonne les phases Completion, Command, System puis Start. La [façade](../../../Moteur_commun/crates/sim_engine/src/lib.rs) expose Engine::new, register, submit, step, drive et run_until. La seule commande actuelle est SetEnabled. Les faits disponibles sont Tick, EnabledChanged et ScheduleExhausted.
+Le [manifeste](https://github.com/clacharm/moteur-commun/blob/main/Cargo.toml) déclare sim_core et sim_engine. Le [noyau](https://github.com/clacharm/moteur-commun/blob/main/crates/sim_core/src/lib.rs) ordonne les phases Completion, Command, System puis Start. La [façade](https://github.com/clacharm/moteur-commun/blob/main/crates/sim_engine/src/lib.rs) expose Engine::new, register, submit, step, drive et run_until. La seule commande actuelle est SetEnabled. Les faits disponibles sont Tick, EnabledChanged et ScheduleExhausted.
 
 Le test consomme sim_engine par chemin Cargo et utilise les types temporels réexportés. Le rappel de run_until collecte des faits. Les deux Tick restent périodiques au-delà de l’arrivée si on poursuit cet essai. Pour un vrai trajet, voir [A2 et la replanification](evolutions.md#a2--commandes-et-échéances-ponctuelles).
 
-La [spécification commune](../../../Moteur_commun/docs/specifications.md) envisage sim_units, sim_resources, sim_industry, sim_logistics, sim_economy, sim_agents, sim_energy, sim_thermal et sim_persistence. Examiner sim_content et sim_scenario pour les données, sim_generation, sim_voxel et sim_orbital pour le monde, puis sim_hydrodynamics pour les besoins sous-marins. Vérifier ces pistes avant de créer des modules équivalents. Le calcul actuel sert de référence analytique. La bibliothèque de partie appellera directement le moteur indépendamment du client.
+La [spécification commune](https://github.com/clacharm/moteur-commun/blob/main/docs/specifications.md) envisage sim_units, sim_resources, sim_industry, sim_logistics, sim_economy, sim_agents, sim_energy, sim_thermal et sim_persistence. Examiner sim_content et sim_scenario pour les données, sim_generation, sim_voxel et sim_orbital pour le monde, puis sim_hydrodynamics pour les besoins sous-marins. Vérifier ces pistes avant de créer des modules équivalents. Le calcul actuel sert de référence analytique. La bibliothèque de partie appellera directement le moteur indépendamment du client.
 
 ## Essai entre les deux dépôts
 
