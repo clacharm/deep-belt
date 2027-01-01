@@ -22,7 +22,7 @@ Chaque définition porte une version de schéma et un identifiant unique de form
 
 ### Formats livrés
 
-Le dossier `content/` contient deux sortes de fichiers, lus par `src/content.rs`. `deep-belt validate [DOSSIER]` les vérifie. Les paquets, surcharges et scénarios décrits dans ce document restent à faire.
+Le dossier `content/` contient trois sortes de fichiers, lus par `src/content.rs`. `deep-belt validate [DOSSIER]` les vérifie. Les paquets, les surcharges et le reste du contenu des scénarios décrits dans ce document restent à faire.
 
 **Matériaux**, dans `content/materials/*.toml`. Le format est celui de `simwright::content`. Les recettes du moteur y sont aussi acceptées.
 
@@ -52,6 +52,28 @@ cargo_capacity_kg = 20_000
 | cargo_capacity_kg | Entier strictement positif en kilogrammes, tous matériaux confondus, conversion contrôlée vers la quantité du moteur |
 
 Tous les champs sont obligatoires et un champ inconnu est refusé.
+
+**Scénarios**, dans `content/scenarios/*.toml`, un par fichier, lus par `src/scenario.rs`.
+
+```toml
+schema_version = 1
+id = "space:first_trip"
+ship = "space:ecope"
+cargo = [{ material = "space:ice", mass_kg = 500 }]
+
+[[dock]]
+material = "space:iron_ore"
+capacity_kg = 40_000
+initial_kg = 10_000
+```
+
+| Propriété | Règle de lecture |
+| --- | --- |
+| ship | Identifiant d’un vaisseau existant |
+| cargo | Cargaison de départ, liste vide admise. Chaque matériau une fois, masse strictement positive. Le total tient dans la soute |
+| dock | Stocks du quai. Chaque matériau une fois, `capacity_kg` strictement positif, `initial_kg` entre zéro et `capacity_kg` |
+
+Les masses sont des kilogrammes entiers, multiples de l’unité de stock du matériau. Les références se contrôlent une fois les matériaux et les vaisseaux valides. Crédits, dette, échéances et date initiale s’ajouteront avec les modules qui les utilisent.
 
 **Nom affiché.** Décision du 01/01/2027 : la clé du texte dans `locales/` est l’identifiant de la définition. Le champ `name_key` envisagé au départ est abandonné, car le format des ressources du moteur ne l’accepte pas et une seule règle vaut pour tous les contenus. Les langues sont incluses dans le programme : un matériau ajouté sans recompiler fonctionne, mais son nom traduit attend la version suivante.
 

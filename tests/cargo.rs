@@ -29,7 +29,7 @@ fn setup() -> (Content, Stores, InventoryId, Hold) {
         let id = content.catalog().resource_id(key).unwrap();
         stores.open(dock, id, capacity, 15_000).unwrap();
     }
-    let hold = Hold::new(&mut stores, &content, content.ship("space:ecope").unwrap()).unwrap();
+    let hold = Hold::new(&mut stores, &content, content.ship("space:ecope").unwrap(), &[]).unwrap();
     (content, stores, dock, hold)
 }
 

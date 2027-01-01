@@ -9,6 +9,7 @@ Deep Belt s’appuie sur [Simwright](https://github.com/clacharm/simwright) pour
 | sim_content | Lecture des ressources et recettes en TOML, diagnostics |
 | sim_resources | Stocks, réservations et transferts |
 | Deep Belt, src/content.rs | Lecture des vaisseaux, réunion de tous les contenus |
+| Deep Belt, src/scenario.rs | Lecture des scénarios, création d’une partie |
 | Deep Belt, src/cargo.rs | Soute partagée entre les matériaux |
 | Deep Belt, src/navigation.rs | Calcul analytique de référence pour un transfert symétrique |
 | Deep Belt, tests/flight_calendar.rs | Vérification du calendrier de vol avec le moteur Simwright |

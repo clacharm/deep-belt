@@ -1,0 +1,16 @@
+# Première sortie : L'Écope est à quai à Sillage, soute vide.
+# Les stocks du quai sont des valeurs d'essai provisoires.
+schema_version = 1
+id = "space:first_trip"
+ship = "space:ecope"
+cargo = []
+
+[[dock]]
+material = "space:iron_ore"
+capacity_kg = 40_000
+initial_kg = 10_000
+
+[[dock]]
+material = "space:ice"
+capacity_kg = 30_000
+initial_kg = 5_000

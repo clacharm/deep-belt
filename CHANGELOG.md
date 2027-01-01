@@ -15,6 +15,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 - English names for the options; the French names still work.
 - Contributing guide.
 - First content files in `content/`: twelve raw materials and the ship L’Écope. `deep-belt validate` checks them and gives the place of every error.
+- First scenario, in `content/scenarios/`: the ship, its cargo and the stocks of the dock at the start. A cargo too heavy for the ship is refused.
 - Cargo hold shared by all materials. Its capacity is read from the ship file, so it changes without recompiling.
 - GPL-3.0-or-later license.
 
