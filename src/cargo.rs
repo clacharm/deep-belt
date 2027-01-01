@@ -86,6 +86,14 @@ impl Hold {
         self.inventory
     }
 
+    /// Masse de la cargaison, en kilogrammes.
+    #[must_use]
+    pub fn loaded_kg(&self, stores: &Stores) -> u64 {
+        stores
+            .balance(self.inventory, self.space)
+            .map_or(0, |balance| balance.capacity - balance.total)
+    }
+
     /// Place libre, en kilogrammes.
     #[must_use]
     pub fn free_kg(&self, stores: &Stores) -> u64 {

@@ -24,6 +24,8 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 
 **Impact et recette.** Conserver la sémantique des machines périodiques. Replanifier une arrivée de 10 à 12 s, sauvegarder à 9 s, reprendre et constater une seule arrivée à 12 s. Une commande reçue après la clôture à 12 s ne réécrit pas le passé.
 
+**État au 01/01/2027**, révision `7627fc4e`. `Engine::schedule` et `Engine::cancel` couvrent le besoin du vol : `tests/flight.rs` change de cap en route et constate une seule arrivée. La reprise après sauvegarde reste à essayer.
+
 ## A3 · Engagement de ressources et de capacité
 
 **Besoin.** Prévenir la double réservation de propergol ou de place en soute. Une machine de l’usine doit aussi réserver entrées et capacité de sortie. Réutiliser les futurs domaines ressources, industrie et logistique.

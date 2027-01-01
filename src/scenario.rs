@@ -1,18 +1,17 @@
-//! Conditions de départ d'une partie, lues dans un fichier, et création de la partie.
+//! Conditions de départ d'une partie, lues dans un fichier.
 
 use std::collections::BTreeSet;
 
 use simwright::{
     content::{Diagnostic, Problem},
-    engine::{Engine, SimDuration},
-    resources::InventoryId,
     units::Mass,
 };
 
 use crate::{
-    cargo::{self, CargoError, Hold},
+    cargo,
     content::{Content, Source},
     reader::{Fields, Reader, key, kilograms},
+    system::BodyKind,
 };
 
 const POSITIVE: &str = "a positive whole number of kilograms";
@@ -30,6 +29,10 @@ pub struct DockStock {
 pub struct Scenario {
     /// Identifiant stable, aussi clé du nom affiché.
     pub key: String,
+    /// Identifiant du système où se déroule la partie.
+    pub system: String,
+    /// Lieu de départ, qui a le quai.
+    pub station: String,
     /// Identifiant du vaisseau du joueur.
     pub ship: String,
     /// Cargaison de départ.
@@ -49,8 +52,34 @@ pub(crate) fn read(
     let before = errors.len();
     let mut reader = Reader::new(source, errors);
     let table = reader.parse()?;
-    let root = reader.root(&table, &["schema_version", "id", "ship", "cargo", "dock"]);
+    let root = reader.root(
+        &table,
+        &[
+            "schema_version",
+            "id",
+            "system",
+            "station",
+            "ship",
+            "cargo",
+            "dock",
+        ],
+    );
     let id = reader.read(&root, "id", "space:name", key);
+    let system = reader.read(&root, "system", "the id of a system", |value| {
+        key(value).filter(|key| content.is_none_or(|content| content.system(key).is_some()))
+    });
+    let bodies = content
+        .zip(system.as_ref())
+        .and_then(|(content, (system, _))| content.system(system));
+    let station = reader.read(&root, "station", "the id of a station of the system", |value| {
+        key(value).filter(|key| {
+            bodies.is_none_or(|system| {
+                system
+                    .body(key)
+                    .is_some_and(|body| body.kind == BodyKind::Station)
+            })
+        })
+    });
     let ship = reader.read(&root, "ship", "the id of a ship", |value| {
         key(value).filter(|key| content.is_none_or(|content| content.ship(key).is_some()))
     });
@@ -113,16 +142,16 @@ pub(crate) fn read(
         return None;
     }
     let (key, line) = id?;
-    let (ship, _) = ship?;
-    Some((
-        Scenario {
-            key,
-            ship,
-            cargo,
-            dock,
-        },
-        line,
-    ))
+    let ((system, _), (station, _), (ship, _)) = (system?, station?, ship?);
+    let scenario = Scenario {
+        key,
+        system,
+        station,
+        ship,
+        cargo,
+        dock,
+    };
+    Some((scenario, line))
 }
 
 /// Lit un matériau connu, cité une seule fois dans la liste.
@@ -167,36 +196,4 @@ fn mass(
         }
     }
     Some((mass, line))
-}
-
-/// Partie en cours.
-#[derive(Debug)]
-pub struct Game {
-    pub engine: Engine,
-    /// Stocks du quai.
-    pub dock: InventoryId,
-    /// Soute du vaisseau du joueur.
-    pub hold: Hold,
-}
-
-impl Game {
-    /// Crée une partie à la date zéro. Le même scénario donne toujours le même état.
-    ///
-    /// # Errors
-    /// Refuse un scénario qui ne vient pas de `content`.
-    pub fn new(content: &Content, scenario: &Scenario) -> Result<Self, CargoError> {
-        let ship = content
-            .ship(&scenario.ship)
-            .ok_or_else(|| CargoError::UnknownShip(scenario.ship.clone()))?;
-        let mut engine = Engine::new(SimDuration::from_secs(60).ok_or(CargoError::Indivisible)?);
-        let stores = engine.stores_mut();
-        let dock = stores.add_inventory()?;
-        for stock in &scenario.dock {
-            let id = cargo::material_id(content, &stock.material)?;
-            let capacity = cargo::amount(content, id, stock.capacity)?;
-            stores.open(dock, id, capacity, cargo::amount(content, id, stock.initial)?)?;
-        }
-        let hold = Hold::new(stores, content, ship, &scenario.cargo)?;
-        Ok(Self { engine, dock, hold })
-    }
 }

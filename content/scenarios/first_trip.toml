@@ -2,6 +2,8 @@
 # Les stocks du quai sont des valeurs d'essai provisoires.
 schema_version = 1
 id = "space:first_trip"
+system = "space:belt"
+station = "space:sillage"
 ship = "space:ecope"
 cargo = []
 

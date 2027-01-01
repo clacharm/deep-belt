@@ -74,7 +74,7 @@ Bevy reste un candidat pour la fenêtre, les entrées et le rendu. Un futur clie
 
 1. **Acquis**. Calcul rectiligne et essai de deux échéances avec le moteur voisin. Les deux appels périodiques servent de repères de test.
 2. **Catalogue et validation**. Convenir du contrat partagé avec l’usine. Charger une ressource, un vaisseau et un scénario. Modifier la soute dans un fichier et relancer le même binaire. Refuser un doublon et une unité erronée. Livré le 01/01/2027.
-3. **Vol piloté**. Après disponibilité des commandes nécessaires, démarrer à Sillage et intercepter une cible mobile. Une modification de masse annule la prévision obsolète. Vérifier le résultat en avance directe et découpée.
+3. **Vol piloté**. Après disponibilité des commandes nécessaires, démarrer à Sillage et intercepter une cible mobile. Une modification de masse annule la prévision obsolète. Vérifier le résultat en avance directe et découpée. Livré le 01/01/2027, sans le propergol.
 4. **Sortie complète**. Rejouer les [cas comptables et thermiques](../specs/mission.md) avec les modules communs disponibles. Restaurer une partie pendant l’extraction, puis comparer stocks, chaleur, dette et journal à une exécution continue.
 5. **Édition puis rendu**. Générer, éditer et réimporter un système. Vérifier que les observations communes sont identiques avec le terminal et le client graphique. Tester aussi des données modifiées sans recompilation.
 

@@ -10,7 +10,7 @@ use deep_belt::{
 use simwright::units::Mass;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/content");
-const SHIP: &str = "schema_version = 1\nid = \"space:ecope\"\ncargo_capacity_kg = 20000\n";
+const SHIP: &str = "schema_version = 1\nid = \"space:ecope\"\ncargo_capacity_kg = 20000\ndry_mass_kg = 30000\nthrust_n = 5000\n";
 
 fn source(name: &str, text: &str) -> Source {
     Source {
@@ -43,7 +43,12 @@ fn shipped_content_is_valid_and_named() {
         .materials()
         .map(|material| &material.key)
         .chain(content.ships().map(|ship| &ship.key))
-        .chain(content.scenarios().map(|scenario| &scenario.key));
+        .chain(content.scenarios().map(|scenario| &scenario.key))
+        .chain(
+            content
+                .systems()
+                .flat_map(|system| system.bodies.iter().map(|body| &body.key)),
+        );
     for key in keys {
         for language in texts.languages() {
             assert!(
@@ -71,6 +76,8 @@ fn ship_errors_give_their_place() {
             "s.toml:3: cargo_capacity_t",
         ),
         (SHIP.replace("space:ecope", "Ecope"), "s.toml:2: id"),
+        (SHIP.replace("= 30000", "= 0"), "s.toml:4: dry_mass_kg"),
+        (SHIP.replace("= 5000", "= -1"), "s.toml:5: thrust_n"),
         (
             SHIP.replace("version = 1", "version = 2"),
             "s.toml:1: schema_version",
@@ -81,7 +88,7 @@ fn ship_errors_give_their_place() {
         let found = errors(&[], &[("s.toml", &text)]);
         assert!(found[0].starts_with(expected), "{expected} / {found:?}");
     }
-    assert_eq!(errors(&[], &[("s.toml", "")]).len(), 3);
+    assert_eq!(errors(&[], &[("s.toml", "")]).len(), 5);
 }
 
 #[test]
@@ -103,7 +110,7 @@ fn duplicates_are_refused_and_all_errors_come_together() {
 #[test]
 fn hold_changes_without_recompiling() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("content");
-    for kind in ["materials", "ships", "scenarios"] {
+    for kind in ["materials", "ships", "systems", "scenarios"] {
         fs::create_dir_all(root.join(kind)).unwrap();
     }
     fs::copy(

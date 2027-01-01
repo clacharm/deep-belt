@@ -9,7 +9,10 @@ Deep Belt s’appuie sur [Simwright](https://github.com/clacharm/simwright) pour
 | sim_content | Lecture des ressources et recettes en TOML, diagnostics |
 | sim_resources | Stocks, réservations et transferts |
 | Deep Belt, src/content.rs | Lecture des vaisseaux, réunion de tous les contenus |
-| Deep Belt, src/scenario.rs | Lecture des scénarios, création d’une partie |
+| Deep Belt, src/scenario.rs | Lecture des scénarios |
+| Deep Belt, src/system.rs | Étoile, lieux et mouvement de Kepler |
+| Deep Belt, src/flight.rs | Plan de vol vers un lieu en mouvement |
+| Deep Belt, src/game.rs | Partie : horloge et stocks du moteur, quai, vaisseau, vol en cours |
 | Deep Belt, src/cargo.rs | Soute partagée entre les matériaux |
 | Deep Belt, src/navigation.rs | Calcul analytique de référence pour un transfert symétrique |
 | Deep Belt, tests/flight_calendar.rs | Vérification du calendrier de vol avec le moteur Simwright |
@@ -18,7 +21,7 @@ Deep Belt s’appuie sur [Simwright](https://github.com/clacharm/simwright) pour
 
 Le jeu déclare la seule dépendance `simwright`, à une révision fixée dans `Cargo.toml`. Il utilise `localization` pour les textes et `engine` dans l’essai de vol. `content` et `units` servent à lire les matériaux (`src/content.rs`), `resources` à tenir la soute (`src/cargo.rs`). `industry` est disponible pour le forage et le raffinage.
 
-Le rappel de run_until collecte des faits. Les deux Tick restent périodiques au-delà de l’arrivée si on poursuit cet essai. Pour un vrai trajet, voir [A2 et la replanification](evolutions.md#a2--commandes-et-échéances-ponctuelles).
+Le rappel de run_until collecte des faits. Les deux Tick restent périodiques au-delà de l’arrivée si on poursuit cet essai. Un vrai vol (`src/game.rs`) prend deux rendez-vous, retournement et arrivée, avec `Engine::schedule`, et les annule si le pilote change de cap.
 
 La [spécification commune](https://github.com/clacharm/simwright/blob/main/docs/specifications.md) envisage sim_units, sim_resources, sim_industry, sim_logistics, sim_economy, sim_agents, sim_energy, sim_thermal et sim_persistence. Examiner sim_content et sim_scenario pour les données, sim_generation, sim_voxel et sim_orbital pour le monde, puis sim_hydrodynamics pour les besoins sous-marins. Vérifier ces pistes avant de créer des modules équivalents. Le calcul actuel sert de référence analytique. La bibliothèque de partie appellera directement le moteur indépendamment du client.
 

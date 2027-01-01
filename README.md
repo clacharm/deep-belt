@@ -36,6 +36,14 @@ cargo run --locked -- validate content
 
 The command lists the materials, the ships and the scenarios, or gives the file and line of every error. The format is described in the [content rules](docs/architecture/contenus.md), in French.
 
+## Fly to an asteroid
+
+Both the station and the asteroid move. This flies the ship from Sillage to Lot 7:
+
+```bash
+cargo run --locked -- fly space:lot_7
+```
+
 ## Languages
 
 The program speaks English and French. It follows the language of your system, or the `--lang` option:
@@ -50,7 +58,8 @@ Each language is one simple file in [`locales/`](locales). To add yours, see [ho
 
 - [`src/navigation.rs`](src/navigation.rs) computes the flight.
 - [`src/content.rs`](src/content.rs) reads the materials and the ships.
-- [`src/scenario.rs`](src/scenario.rs) reads the scenarios and starts a game.
+- [`src/scenario.rs`](src/scenario.rs) reads the scenarios.
+- [`src/system.rs`](src/system.rs) moves the stations and asteroids, [`src/flight.rs`](src/flight.rs) plans a flight and [`src/game.rs`](src/game.rs) runs the game.
 - [`src/cargo.rs`](src/cargo.rs) holds the cargo of a ship.
 - [`src/lib.rs`](src/lib.rs) exposes the simulation, independent of any display.
 - [`src/texts.rs`](src/texts.rs) loads the language files.

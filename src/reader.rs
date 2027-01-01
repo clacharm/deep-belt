@@ -161,6 +161,24 @@ fn integer(value: &DeValue<'_>) -> Option<u64> {
     u64::from_str_radix(integer.as_str(), integer.radix()).ok()
 }
 
+/// Nombre entier strictement positif.
+pub(crate) fn positive(value: &DeValue<'_>) -> Option<u64> {
+    integer(value).filter(|number| *number > 0)
+}
+
+/// Trois nombres entiers, positifs ou négatifs.
+pub(crate) fn vector(value: &DeValue<'_>) -> Option<[i64; 3]> {
+    let numbers: Option<Vec<i64>> = value
+        .as_array()?
+        .iter()
+        .map(|item| {
+            let integer = item.get_ref().as_integer()?;
+            i64::from_str_radix(integer.as_str(), integer.radix()).ok()
+        })
+        .collect();
+    numbers?.try_into().ok()
+}
+
 /// Masse écrite en kilogrammes entiers, zéro compris.
 pub(crate) fn kilograms(value: &DeValue<'_>) -> Option<Mass> {
     integer(value).and_then(Mass::from_kilograms)

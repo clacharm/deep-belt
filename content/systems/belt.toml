@@ -1,0 +1,22 @@
+# Le voisinage de Sillage, dans la ceinture principale. Valeurs d'essai provisoires.
+# Positions et vitesses à la date zéro, par rapport à l'étoile.
+schema_version = 1
+id = "space:belt"
+# Paramètre gravitationnel du Soleil.
+star_mu_km3_s2 = 132_712_440_018
+
+[[bodies]]
+id = "space:sillage"
+kind = "station"
+position_km = [404_000_000, 0, 0]
+velocity_m_s = [0, 18_124, 0]
+radius_m = 250
+parking_m = 900
+
+[[bodies]]
+id = "space:lot_7"
+kind = "asteroid"
+position_km = [404_060_000, 80_000, 9_000]
+velocity_m_s = [-400, 17_950, 20]
+radius_m = 600
+parking_m = 1_800

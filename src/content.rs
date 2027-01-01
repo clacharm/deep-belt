@@ -1,6 +1,6 @@
-//! Contenus du jeu : matériaux, vaisseaux et scénarios, lus dans des fichiers TOML.
+//! Contenus du jeu : matériaux, vaisseaux, systèmes et scénarios, lus dans des fichiers TOML.
 //!
-//! Le moteur lit les matériaux et les recettes. Il ne connaît ni les vaisseaux ni les scénarios :
+//! Le moteur lit les matériaux et les recettes. Il ne connaît ni les vaisseaux, ni les systèmes, ni les scénarios :
 //! le jeu les lit lui-même, avec les mêmes diagnostics. Format des fichiers : `docs/architecture/contenus.md`.
 
 use std::{collections::BTreeMap, fs, io, path::Path};
@@ -12,8 +12,9 @@ use simwright::{
 };
 
 use crate::{
-    reader::{Reader, key, kilograms},
+    reader::{Reader, key, kilograms, positive},
     scenario::{self, Scenario},
+    system::{self, System},
 };
 
 /// Place en soute. Le jeu la définit lui-même : elle ne se trouve pas dans les fichiers de contenu.
@@ -35,11 +36,12 @@ pub struct Source {
 pub struct Sources {
     pub materials: Vec<Source>,
     pub ships: Vec<Source>,
+    pub systems: Vec<Source>,
     pub scenarios: Vec<Source>,
 }
 
 impl Sources {
-    /// Lit les `.toml` de `materials/`, `ships/` et `scenarios/` dans `root`.
+    /// Lit les `.toml` de `materials/`, `ships/`, `systems/` et `scenarios/` dans `root`.
     ///
     /// # Errors
     /// Rend le chemin et la cause si un dossier ou un fichier est illisible.
@@ -47,6 +49,7 @@ impl Sources {
         Ok(Self {
             materials: read_directory(root, "materials")?,
             ships: read_directory(root, "ships")?,
+            systems: read_directory(root, "systems")?,
             scenarios: read_directory(root, "scenarios")?,
         })
     }
@@ -85,6 +88,10 @@ pub struct Ship {
     pub key: String,
     /// Masse totale de la cargaison, tous matériaux confondus.
     pub cargo_capacity: Mass,
+    /// Masse sans cargaison.
+    pub dry_mass: Mass,
+    /// Poussée du moteur, en newtons.
+    pub thrust_n: u64,
 }
 
 /// Contenus validés.
@@ -93,6 +100,7 @@ pub struct Content {
     catalog: Catalog,
     cargo_space: ResourceId,
     ships: BTreeMap<String, Ship>,
+    systems: BTreeMap<String, System>,
     scenarios: BTreeMap<String, Scenario>,
 }
 
@@ -111,7 +119,8 @@ impl Content {
             Err(errors) => (None, errors),
         };
         let ships = collect(&sources.ships, &mut errors, read_ship, |ship| &ship.key);
-        // Les références d'un scénario se contrôlent seulement sur des matériaux et des vaisseaux valides.
+        let systems = collect(&sources.systems, &mut errors, system::read, |system| &system.key);
+        // Les références d'un scénario se contrôlent seulement quand tout le reste est valide.
         let mut content = catalog
             .filter(|_| errors.is_empty())
             .and_then(|catalog| Some((catalog.resource_id(CARGO_SPACE)?, catalog)))
@@ -119,6 +128,7 @@ impl Content {
                 catalog,
                 cargo_space,
                 ships,
+                systems,
                 scenarios: BTreeMap::new(),
             });
         let scenarios = collect(
@@ -154,6 +164,16 @@ impl Content {
     #[must_use]
     pub fn ship(&self, key: &str) -> Option<&Ship> {
         self.ships.get(key)
+    }
+
+    #[must_use]
+    pub fn system(&self, key: &str) -> Option<&System> {
+        self.systems.get(key)
+    }
+
+    /// Systèmes dans l'ordre des identifiants.
+    pub fn systems(&self) -> impl Iterator<Item = &System> {
+        self.systems.values()
     }
 
     /// Scénarios dans l'ordre des identifiants.
@@ -201,15 +221,35 @@ fn read_ship(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Ship, usi
     let before = errors.len();
     let mut reader = Reader::new(source, errors);
     let table = reader.parse()?;
-    let root = reader.root(&table, &["schema_version", "id", "cargo_capacity_kg"]);
+    let root = reader.root(
+        &table,
+        &[
+            "schema_version",
+            "id",
+            "cargo_capacity_kg",
+            "dry_mass_kg",
+            "thrust_n",
+        ],
+    );
     let id = reader.read(&root, "id", "space:name", key);
     let expected = "a positive whole number of kilograms";
-    let capacity = reader.read(&root, "cargo_capacity_kg", expected, |value| {
-        kilograms(value).filter(|mass| mass.milligrams() > 0)
-    });
+    let mut mass = |name| {
+        reader.read(&root, name, expected, |value| {
+            kilograms(value).filter(|mass| mass.milligrams() > 0)
+        })
+    };
+    let (capacity, dry_mass) = (mass("cargo_capacity_kg"), mass("dry_mass_kg"));
+    let thrust = reader.read(&root, "thrust_n", "a positive whole number of newtons", positive);
     if errors.len() > before {
         return None;
     }
-    let ((key, line), (cargo_capacity, _)) = (id?, capacity?);
-    Some((Ship { key, cargo_capacity }, line))
+    let ((key, line), (cargo_capacity, _), (dry_mass, _), (thrust_n, _)) =
+        (id?, capacity?, dry_mass?, thrust?);
+    let ship = Ship {
+        key,
+        cargo_capacity,
+        dry_mass,
+        thrust_n,
+    };
+    Some((ship, line))
 }

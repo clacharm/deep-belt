@@ -22,7 +22,7 @@ Chaque définition porte une version de schéma et un identifiant unique de form
 
 ### Formats livrés
 
-Le dossier `content/` contient trois sortes de fichiers, lus par `src/content.rs`. `deep-belt validate [DOSSIER]` les vérifie. Les paquets, les surcharges et le reste du contenu des scénarios décrits dans ce document restent à faire.
+Le dossier `content/` contient quatre sortes de fichiers, lus par `src/content.rs`. `deep-belt validate [DOSSIER]` les vérifie. Les paquets, les surcharges et le reste du contenu des scénarios décrits dans ce document restent à faire.
 
 **Matériaux**, dans `content/materials/*.toml`. Le format est celui de `simwright::content`. Les recettes du moteur y sont aussi acceptées.
 
@@ -43,6 +43,8 @@ Une unité de stock vaut `quantum_mg` milligrammes, ici 1 kg. L’identifiant `s
 schema_version = 1
 id = "space:ecope"
 cargo_capacity_kg = 20_000
+dry_mass_kg = 30_000
+thrust_n = 5_000
 ```
 
 | Propriété | Règle de lecture |
@@ -50,14 +52,44 @@ cargo_capacity_kg = 20_000
 | schema_version | Entier obligatoire, refuser une version inconnue |
 | id | Identifiant stable de définition de vaisseau, obligatoire |
 | cargo_capacity_kg | Entier strictement positif en kilogrammes, tous matériaux confondus, conversion contrôlée vers la quantité du moteur |
+| dry_mass_kg | Entier strictement positif en kilogrammes, masse sans cargaison |
+| thrust_n | Entier strictement positif en newtons, poussée du moteur |
 
 Tous les champs sont obligatoires et un champ inconnu est refusé.
+
+**Systèmes**, dans `content/systems/*.toml`, un par fichier, lus par `src/system.rs`.
+
+```toml
+schema_version = 1
+id = "space:belt"
+star_mu_km3_s2 = 132_712_440_018
+
+[[bodies]]
+id = "space:sillage"
+kind = "station"
+position_km = [404_000_000, 0, 0]
+velocity_m_s = [0, 18_124, 0]
+radius_m = 250
+parking_m = 900
+```
+
+| Propriété | Règle de lecture |
+| --- | --- |
+| star_mu_km3_s2 | Paramètre gravitationnel de l’étoile, entier strictement positif |
+| kind | `station` ou `asteroid` |
+| position_km, velocity_m_s | Trois entiers, par rapport à l’étoile, à la date zéro. L’orbite doit être fermée |
+| radius_m | Rayon du lieu |
+| parking_m | Distance entre le centre et un vaisseau à l’arrêt, supérieure à `radius_m` |
+
+Position et vitesse suffisent à définir l’orbite. Une description par éléments orbitaux pourra s’ajouter.
 
 **Scénarios**, dans `content/scenarios/*.toml`, un par fichier, lus par `src/scenario.rs`.
 
 ```toml
 schema_version = 1
 id = "space:first_trip"
+system = "space:belt"
+station = "space:sillage"
 ship = "space:ecope"
 cargo = [{ material = "space:ice", mass_kg = 500 }]
 
@@ -69,6 +101,8 @@ initial_kg = 10_000
 
 | Propriété | Règle de lecture |
 | --- | --- |
+| system | Identifiant d’un système existant |
+| station | Lieu de départ, une station de ce système. Le quai s’y trouve |
 | ship | Identifiant d’un vaisseau existant |
 | cargo | Cargaison de départ, liste vide admise. Chaque matériau une fois, masse strictement positive. Le total tient dans la soute |
 | dock | Stocks du quai. Chaque matériau une fois, `capacity_kg` strictement positif, `initial_kg` entre zéro et `capacity_kg` |
