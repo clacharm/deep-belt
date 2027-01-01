@@ -32,8 +32,15 @@ The script runs three groups, which you can also run one at a time:
 | Command | What it checks |
 |---|---|
 | `scripts/ci.sh controles` | Formatting, Clippy and tests |
-| `scripts/ci.sh couverture` | At least 70% of lines covered by tests |
+| `scripts/ci.sh couverture` | At least 70% of lines covered by tests, without the 3D window |
 | `scripts/ci.sh failles` | Known vulnerabilities, licenses and sources of dependencies |
+
+To check the 3D window, record a demonstration flight and look at the pictures:
+
+```bash
+mkdir -p target/pictures
+cargo run --locked -p deep-belt-client -- --capture target/pictures
+```
 
 The CI runs the same checks and scans the whole history for secrets.
 

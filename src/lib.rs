@@ -1,7 +1,10 @@
 //! Règles de simulation indépendantes de l’interface.
 pub mod cargo;
 pub mod content;
+pub mod flight;
+pub mod game;
 pub mod navigation;
 mod reader;
 pub mod scenario;
+pub mod system;
 pub mod texts;

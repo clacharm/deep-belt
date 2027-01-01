@@ -6,7 +6,32 @@ You leave a mining station in a salvage ship bought on credit. On board, the dri
 
 **Deep Belt** is a space simulation game about prospecting, mining and trading in a moving solar system. The name is provisional.
 
-**Status: early prototype, not playable yet.** The program has a flight calculator, used to design the game, and a checker for the content files. The first mining mission is specified but not written.
+**Status: early prototype.** You can fly between a station and an asteroid in a 3D window. The first mining mission is specified but not written.
+
+## Fly the ship
+
+The window needs Rust 1.97.1 or later. The first build takes several minutes, because it compiles [Bevy](https://bevy.org):
+
+```bash
+git clone https://github.com/clacharm/deep-belt.git
+cd deep-belt
+cargo run --locked -p deep-belt-client
+```
+
+Press Enter to leave Sillage for the asteroid Lot 7. The camera follows the ship from behind. Time speeds up during the trip and slows down for the departure and the arrival.
+
+| Key | Action |
+|---|---|
+| Tab | Choose the destination, even in flight |
+| Enter | Depart |
+| Space | Pause |
+| ↑ ↓ | Speed of time |
+| V | Cockpit or outside view |
+| M | Map of the trip |
+| Mouse drag | Look around |
+| Esc | Quit |
+
+On a computer with little memory, add `-j 2` to the command. On Linux, install `pkg-config` and `libfontconfig-dev` first.
 
 ## Try the flight calculator
 
@@ -36,6 +61,14 @@ cargo run --locked -- validate content
 
 The command lists the materials, the ships and the scenarios, or gives the file and line of every error. The format is described in the [content rules](docs/architecture/contenus.md), in French.
 
+## Fly without a window
+
+Both the station and the asteroid move. This flies the ship from Sillage to Lot 7:
+
+```bash
+cargo run --locked -- fly space:lot_7
+```
+
 ## Languages
 
 The program speaks English and French. It follows the language of your system, or the `--lang` option:
@@ -50,11 +83,13 @@ Each language is one simple file in [`locales/`](locales). To add yours, see [ho
 
 - [`src/navigation.rs`](src/navigation.rs) computes the flight.
 - [`src/content.rs`](src/content.rs) reads the materials and the ships.
-- [`src/scenario.rs`](src/scenario.rs) reads the scenarios and starts a game.
+- [`src/scenario.rs`](src/scenario.rs) reads the scenarios.
+- [`src/system.rs`](src/system.rs) moves the stations and asteroids, [`src/flight.rs`](src/flight.rs) plans a flight and [`src/game.rs`](src/game.rs) runs the game.
 - [`src/cargo.rs`](src/cargo.rs) holds the cargo of a ship.
 - [`src/lib.rs`](src/lib.rs) exposes the simulation, independent of any display.
 - [`src/texts.rs`](src/texts.rs) loads the language files.
 - [`src/main.rs`](src/main.rs) is the command-line program.
+- [`client/`](client/src/main.rs) is the 3D window. It reads the state of the game and sends orders; it holds no rule.
 - [`tests/`](tests/command.rs) checks the compiled program.
 - [`tests/flight_calendar.rs`](tests/flight_calendar.rs) checks flight events against the shared engine.
 
@@ -69,6 +104,7 @@ They are in French:
 - [World, factions and careers](docs/specs/univers.md)
 - [First mining trip and success criteria](docs/specs/mission.md)
 - [Navigation, ship and heat management](docs/specs/physique.md)
+- [Assisted piloting, crew limits, probes and mining robots](docs/specs/pilotage.md)
 - [Mining, markets, information and exploration](docs/specs/monde.md)
 - [Target architecture](docs/architecture/README.md), [engine contract](docs/architecture/moteur.md), [content rules](docs/architecture/contenus.md) and [requests to the engine](docs/architecture/evolutions.md)
 - [Quality requirements](docs/exigences.md)

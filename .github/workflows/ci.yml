@@ -43,6 +43,8 @@ jobs:
           persist-credentials: false
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Bibliothèques de la fenêtre 3D
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends pkg-config libfontconfig-dev
       - run: scripts/ci.sh controles
       - run: cargo install --locked cargo-llvm-cov
       - run: scripts/ci.sh couverture

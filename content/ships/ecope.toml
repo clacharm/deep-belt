@@ -3,3 +3,6 @@ schema_version = 1
 id = "space:ecope"
 # Masse totale de la cargaison, tous matériaux confondus.
 cargo_capacity_kg = 20_000
+# Valeurs d'essai provisoires : masse à vide et poussée du moteur.
+dry_mass_kg = 30_000
+thrust_n = 5_000

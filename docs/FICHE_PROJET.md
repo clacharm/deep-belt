@@ -5,7 +5,7 @@ categorie: application de bureau
 etat: en développement
 niveau: 3
 version: 0.1.0
-prochaine_etape: le vol piloté, de Sillage à une cible mobile, avec les rendez-vous du moteur.
+prochaine_etape: un plan de vol en trois phases, avec propergol et limite d’accélération de l’équipage.
 verifie_le: 2027-01-01
 ---
 
@@ -13,21 +13,21 @@ verifie_le: 2027-01-01
 
 ## À quoi il sert
 
-Quitter une station, extraire du minerai, rentrer et payer la révision du vaisseau. Pas encore jouable.
+Quitter une station, extraire du minerai, rentrer et payer la révision du vaisseau. On peut piloter le vaisseau ; l’extraction et le commerce restent à faire.
 
 ## Où il en est
 
-**Fait** : calcul de vol en ligne de commande, essai du calendrier de vol avec le moteur Simwright, premier catalogue de matériaux, soute dont la capacité se modifie sans recompiler, premier scénario en fichier, spécifications, textes en français et en anglais.
+**Fait** : calcul de vol en ligne de commande, essai du calendrier de vol avec le moteur Simwright, premier catalogue de matériaux, soute dont la capacité se modifie sans recompiler, premier scénario en fichier, vol piloté vers un astéroïde en mouvement, fenêtre 3D avec vue extérieure, cabine et carte, spécifications, textes en français et en anglais.
 
 **Reste à faire** : la première mission jouable, décrite dans [la mission](specs/mission.md).
 
 ## Technique
 
-Rust 1.89 au minimum, édition 2024, avec `clap` et `toml`. Le jeu utilise `simwright`, de [Simwright](https://github.com/clacharm/simwright), à une révision fixée dans `Cargo.toml`.
+Rust 1.89 au minimum, édition 2024, avec `clap` et `toml`. La fenêtre, dans `client/`, utilise Bevy 0.20 et demande Rust 1.97.1. Le jeu utilise `simwright`, de [Simwright](https://github.com/clacharm/simwright), à une révision fixée dans `Cargo.toml`.
 
 ## Lancer et tester
 
-`cargo run --locked -- 100000 --gravity 0.1`, `cargo run --locked -- validate content`, `cargo test --locked`, et `scripts/ci.sh` pour tous les contrôles.
+`cargo run --locked -p deep-belt-client` ouvre la fenêtre (ajouter `-j 2` si la mémoire est limitée). `cargo run --locked -- 100000 --gravity 0.1`, `cargo run --locked -- validate content`, `cargo test --locked`, et `scripts/ci.sh` pour tous les contrôles.
 
 ## Dépôts et mise en service
 

@@ -1,0 +1,40 @@
+[package]
+name = "deep-belt-client"
+version = "0.1.0"
+edition = "2024"
+# Bevy demande un Rust plus récent que la simulation.
+rust-version = "1.97.1"
+license = "GPL-3.0-or-later"
+description = "Fenêtre 3D de Deep Belt."
+publish = false
+
+[dependencies]
+deep-belt = { path = ".." }
+simwright = { git = "https://github.com/clacharm/simwright", rev = "7627fc4e23271cdac234561360b26b08a41df836" }
+clap = { version = "4", features = ["derive"] }
+
+# Seulement la 3D, le texte et la fenêtre : ni son, ni manette, ni modèles de fichiers.
+[dependencies.bevy]
+version = "0.20.1"
+default-features = false
+features = [
+    "std",
+    "async_executor",
+    "multi_threaded",
+    "bevy_log",
+    "bevy_winit",
+    "x11",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_post_process",
+    "bevy_gizmos_render",
+    "bevy_ui_render",
+    "default_font",
+    "system_font_discovery",
+    "tonemapping_luts",
+    "zstd_rust",
+    "png",
+]
+
+[lints]
+workspace = true

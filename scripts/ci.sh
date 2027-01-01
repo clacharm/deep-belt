@@ -12,7 +12,8 @@ controles() {
 }
 
 # Lignes traversées par les tests, au moins 70 % (niveau 3).
-couverture() { cargo llvm-cov --workspace --locked --fail-under-lines 70; }
+# Sans la fenêtre 3D : elle se contrôle sur des images, et Bevy serait compilé une fois de plus.
+couverture() { cargo llvm-cov --workspace --exclude deep-belt-client --locked --fail-under-lines 70; }
 
 # Failles, licences et provenance des bibliothèques : deny.toml.
 failles() { cargo deny check; }
