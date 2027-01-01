@@ -51,11 +51,21 @@ If you change flight calculations, also run the test against the engine. It need
 cargo test --manifest-path integration/moteur/Cargo.toml --locked
 ```
 
+## Translate
+
+You do not need to know Rust to translate the texts.
+
+1. Copy `locales/en.toml` to a file named after your language, such as `de.toml` or `es.toml`.
+2. Set `locale` to the same code and translate the text on the right. Keep the keys, and keep the names in braces, such as `{hours}`; you may move them.
+3. Add one line for the file to `LOCALES` in `src/texts.rs`.
+4. Run `cargo test --test locales`: it names every missing text.
+
 ## Languages and commits
 
 - Code and commits in English.
 - README, changelog and this guide in English.
-- User interface, code documentation and design documents in French. If you do not write French, say so in the pull request.
+- Texts shown to players go in `locales/`, in English and French, never in the code.
+- Code documentation and design documents in French. If you do not write French, say so in the pull request.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/): `feat: …`, `fix: …`, `docs: …`.
 
 ## Security

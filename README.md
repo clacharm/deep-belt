@@ -15,28 +15,39 @@ You need Rust 1.89 or later. For a flight of 100,000 km at 0.1 g:
 ```bash
 git clone https://github.com/clacharm/deep-belt.git
 cd deep-belt
-cargo run --locked -- 100000 --gravite 0.1
+cargo run --locked -- 100000 --gravity 0.1
 ```
 
-The program answers in French:
+The answer, in English:
 
 ```text
-Durée : 5.61 h | Vitesse maximale : 9.90 km/s
+Duration: 5.61 h | Top speed: 9.90 km/s
 ```
 
-The flight lasts 5.61 hours and peaks at 9.90 km/s. This is an ideal straight line: constant acceleration, turnaround at mid-course, constant braking, no gravity.
+This is an ideal straight line: constant acceleration, turnaround at mid-course, constant braking, no gravity.
+
+## Languages
+
+The program speaks English and French. It follows the language of your system, or the `--lang` option:
+
+```bash
+cargo run --locked -- 100000 --lang fr
+```
+
+Each language is one simple file in [`locales/`](locales). To add yours, see [how to translate](CONTRIBUTING.md#translate). Some error messages about the command line itself are always in English.
 
 ## Code
 
 - [`src/navigation.rs`](src/navigation.rs) computes the flight.
 - [`src/lib.rs`](src/lib.rs) exposes the simulation, independent of any display.
+- [`src/texts.rs`](src/texts.rs) loads the language files.
 - [`src/main.rs`](src/main.rs) is the command-line program.
 - [`tests/`](tests/command.rs) checks the compiled program.
 - [`integration/moteur/`](integration/moteur/tests/vol.rs) checks flight events against the shared engine.
 
 ## Shared engine
 
-Deep Belt will run on [Moteur commun](https://github.com/clacharm/moteur-commun), a simulation engine shared with [Objectif Noël](https://github.com/clacharm/objectif-noel). The game itself does not depend on it yet: only a separate test package does. To run that test, clone the engine next to this project, in a folder named `Moteur_commun`:
+Deep Belt will run on [Moteur commun](https://github.com/clacharm/moteur-commun), a simulation engine shared with [Objectif Noël](https://github.com/clacharm/objectif-noel). The game already uses its translation library. The simulation itself is only connected in a separate test package. To run that test, clone the engine next to this project, in a folder named `Moteur_commun`:
 
 ```bash
 git clone https://github.com/clacharm/moteur-commun.git ../Moteur_commun
