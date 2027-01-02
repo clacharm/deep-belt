@@ -2,7 +2,7 @@
 //!
 //! Le rendu se fait dans une image, sans fenêtre : une fenêtre recouverte par une autre donnerait du noir.
 
-use std::{path::PathBuf, time::Duration};
+use std::{f32::consts::FRAC_PI_2, path::PathBuf, time::Duration};
 
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -18,8 +18,10 @@ use bevy::{
 use deep_belt::game::seconds;
 
 use crate::{
-    Session, View,
+    Label, Place, Session, Ship, View,
     computer::{Aim, Framing},
+    fleet::FleetModel,
+    models::Workshop,
     orders,
 };
 
@@ -36,7 +38,7 @@ enum When {
     Orbited(f64),
 }
 
-const SHOTS: [(&str, Shot, When); 14] = [
+const SHOTS: [(&str, Shot, When); 16] = [
     ("01-dock", Shot::Dock, When::Docked),
     (
         "02-computer",
@@ -63,6 +65,8 @@ const SHOTS: [(&str, Shot, When); 14] = [
     ("12-orbit", Shot::Orbit, When::Arrived),
     ("13-orbit-later", Shot::Outside, When::Orbited(9_000.0)),
     ("14-mining", Shot::Outside, When::Orbited(22_900.0)),
+    ("15-robot", Shot::Robot, When::Orbited(22_900.0)),
+    ("16-fleet", Shot::Fleet, When::Docked),
 ];
 
 /// Ce que montre une image.
@@ -72,12 +76,16 @@ enum Shot {
     Dock,
     Outside,
     Cockpit,
+    /// Robot au travail, vu de près.
+    Robot,
     /// Calculateur, avec un objectif et une vue, au milieu du vol préparé.
     Computer(Aim, Framing),
     /// Calculateur pendant un vol.
     Following,
     /// Mise en orbite, vue de dehors.
     Orbit,
+    /// Planche des modèles de la flotte, hors de la partie.
+    Fleet,
 }
 
 fn show(session: &mut Session, shot: Shot) {
@@ -86,7 +94,8 @@ fn show(session: &mut Session, shot: Shot) {
             session.view = View::Chase;
             session.buy_robot();
         }
-        Shot::Outside => session.view = View::Chase,
+        Shot::Outside | Shot::Fleet => session.view = View::Chase,
+        Shot::Robot => session.view = View::Robot,
         Shot::Orbit => {
             session.view = View::Chase;
             session.toggle_orbit();
@@ -141,7 +150,75 @@ pub fn install(app: &mut App, folder: PathBuf) {
         picture,
     })
     .add_systems(PostStartup, aim_at_picture)
-    .add_systems(Update, run.before(orders));
+    .add_systems(Update, run.before(orders))
+    // Après la fenêtre, qui place la caméra à chaque affichage.
+    .add_systems(PostUpdate, stage_fleet.before(TransformSystems::Propagate));
+}
+
+/// Hauteur de la planche : assez loin de la partie pour que rien d'autre n'y paraisse.
+const SHEET: Vec3 = Vec3::new(0.0, 20_000.0, 0.0);
+
+/// Lumière d'appoint de la planche, à ne pas confondre avec le Soleil.
+#[derive(Component)]
+struct FillLight;
+
+/// Monte la planche de la flotte, puis y dirige la caméra et la lumière.
+fn stage_fleet(
+    capture: Res<Capture>,
+    mut staged: Local<bool>,
+    mut commands: Commands,
+    (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
+    mut camera: Single<&mut Transform, (With<Camera3d>, Without<DirectionalLight>)>,
+    mut sun: Single<&mut Transform, (With<DirectionalLight>, Without<Camera3d>, Without<FillLight>)>,
+    mut hidden: Query<&mut Visibility, Or<(With<Node>, With<Label>, With<Place>, With<Ship>)>>,
+) {
+    if !matches!(SHOTS.get(capture.shot), Some((_, Shot::Fleet, _))) {
+        return;
+    }
+    if !*staged {
+        *staged = true;
+        let mut workshop = Workshop {
+            meshes: &mut meshes,
+            materials: &mut materials,
+        };
+        // Côte à côte, l'avant tourné de trois quarts vers la caméra.
+        // Les petits devant, les deux grands un peu en retrait.
+        for (model, x, z, turn) in [
+            (FleetModel::MiningRobot, -11.1, 3.5, -1.95),
+            (FleetModel::LoadingDrone, -5.0, 3.8, -2.25),
+            (FleetModel::GuardRobot, -0.9, 3.5, 2.85),
+            (FleetModel::Refinery, 3.9, -0.5, -0.75 - FRAC_PI_2),
+            (FleetModel::Depot, 13.0, -1.0, 2.75),
+        ] {
+            let place = Transform::from_translation(SHEET + Vec3::new(x, 0.0, z))
+                .with_rotation(Quat::from_rotation_y(turn));
+            workshop.fleet(&mut commands, model, place);
+        }
+        // L'Écope derrière, de profil, pour l'échelle.
+        commands
+            .spawn((
+                Transform::from_translation(SHEET + Vec3::new(0.0, 5.0, -24.0))
+                    .with_rotation(Quat::from_rotation_y(FRAC_PI_2)),
+                Visibility::default(),
+            ))
+            .with_children(|parent| workshop.ship(parent));
+        // Lumière d'appoint, pour lire les faces à l'ombre.
+        commands.spawn((
+            FillLight,
+            DirectionalLight {
+                illuminance: 2_500.0,
+                color: Color::srgb(0.7, 0.8, 1.0),
+                ..default()
+            },
+            Transform::default().looking_to(Vec3::new(0.8, -0.3, -0.5), Vec3::Y),
+        ));
+    }
+    **camera = Transform::from_translation(SHEET + Vec3::new(0.8, 10.0, 17.2))
+        .looking_at(SHEET + Vec3::new(0.8, 2.3, 0.0), Vec3::Y);
+    **sun = Transform::default().looking_to(Vec3::new(-0.45, -0.7, -0.55), Vec3::Y);
+    for mut visibility in &mut hidden {
+        *visibility = Visibility::Hidden;
+    }
 }
 
 fn aim_at_picture(mut commands: Commands, capture: Res<Capture>, camera: Single<Entity, With<Camera3d>>) {

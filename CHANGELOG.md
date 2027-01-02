@@ -6,6 +6,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Five more asteroids in the belt: Lot 12, the Crumb, the Coal Scuttle, the Dirty Snowball and the Anvil, with their own size, density, distance and deposits.
 - Flight calculator: duration and top speed of a straight flight with turnaround at mid-course.
 - Test of flight events against the shared engine, run with the other tests.
 - Specifications of the world, the first mission, physics, mining and markets.
@@ -21,6 +22,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 - Engine, tank and crew couches are separate pieces of equipment, each in its own content file.
 - First mining robot: it brings ore to the hold trip after trip, recharges on board, wears out and needs service with spare parts. `deep-belt fly space:lot_7 --mine space:iron_ore` fills the hold. Robots are described in `content/robots/`, and places list their deposits.
 - Random deliveries at the dock, of goods and of robots for sale. The station uses its stocks, so a full dock buys again later. The same `seed` gives the same game.
+- Robots are visible: stowed on the ship, flying, and drilling on the ground of the asteroid. **F** follows one closely.
 - Robot fleet: buy more mining robots at the dock, up to the bays of the ship, and give orders to one or to all. `deep-belt fly space:lot_7 --mine space:iron_ore --robots 2` fills the hold faster.
 - Trade at the dock: sell the cargo, buy propellant, spare parts and materials, pay the engine overhaul and the first instalment of the debt. The first mission can be won or lost. `deep-belt fly space:lot_7 --goal cost --mine space:iron_ore --home` plays it from dock to dock.
 - Refuelling at the dock.

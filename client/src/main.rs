@@ -8,7 +8,9 @@
 
 mod capture;
 mod computer;
+mod fleet;
 mod models;
+mod robots;
 mod view;
 
 use std::{num::NonZeroU32, path::PathBuf, process::ExitCode};
@@ -63,6 +65,8 @@ enum View {
     /// Derrière le vaisseau, qui est légèrement devant.
     Chase,
     Cockpit,
+    /// Derrière un robot, pour le voir travailler.
+    Robot,
     /// Écran du calculateur de vol.
     Computer,
 }
@@ -385,19 +389,13 @@ impl Session {
         lines
     }
 
-    /// Place d'un robot par rapport au vaisseau, dans la scène, quand il est dehors.
-    fn robot_place(&self, index: usize, robot: &Robot<'_>) -> Option<Vec3> {
-        let (since, until) = robot.trip(self.game.engine())?;
-        let (body, ship) = self.game.ship_state().ok()?;
-        let part = (seconds(self.game.now()) - seconds(since)) / (seconds(until) - seconds(since));
-        // Un quart du temps pour aller, autant pour revenir, le reste au sol.
-        let away = (part.min(1.0 - part) * 4.0).clamp(0.0, 1.0);
-        let ground = 1.0 - body.radius_m as f64 / norm(ship.position);
-        let path = (-to_scene(ship.position) * ground * away).as_vec3();
-        // Partis ensemble, les robots se confondraient : chacun s'écarte d'un côté.
-        let side = path.cross(Vec3::Y).normalize_or_zero();
-        let rank = index.div_ceil(2) as f32 * if index.is_multiple_of(2) { 1.0 } else { -1.0 };
-        Some(path + side * rank * 60.0 * away as f32)
+    /// Direction de l'étoile. Elle est à l'origine du système, à l'opposé de la position du vaisseau.
+    fn sun(&self) -> Vec3 {
+        self.game.ship_state().map_or(Vec3::X, |(frame, _)| {
+            -to_scene(self.game.body_state(frame).position)
+                .as_vec3()
+                .normalize_or_zero()
+        })
     }
 
     /// Vend la cargaison que le quai peut prendre.
@@ -486,7 +484,11 @@ impl Session {
 
     /// Vitesse du temps appliquée maintenant.
     fn current_speed(&self) -> u32 {
-        let chosen = SPEEDS[self.speed];
+        let mut chosen = SPEEDS[self.speed];
+        if self.view == View::Robot {
+            // Un trajet d'une demi-heure se regarde alors en une demi-minute.
+            chosen = chosen.min(60);
+        }
         let now = seconds(self.game.now());
         if let Some(period) = self.game.orbit_period() {
             return chosen.min(view::orbit_speed(period));
@@ -570,10 +572,23 @@ fn main() -> ExitCode {
             ..default()
         })
         .insert_resource(session)
+        .init_resource::<robots::Ground>()
         .add_systems(Startup, build)
         .add_systems(
             Update,
-            (orders, advance, arrange, aim, draw_chart, draw_robots, read_out).chain(),
+            (
+                orders,
+                advance,
+                arrange,
+                robots::deliver,
+                robots::place,
+                aim,
+                robots::follow,
+                draw_chart,
+                robots::lights,
+                read_out,
+            )
+                .chain(),
         );
     match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
@@ -637,6 +652,7 @@ fn build(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     session: Res<Session>,
+    mut ground: ResMut<robots::Ground>,
 ) {
     let mut workshop = Workshop {
         meshes: &mut meshes,
@@ -647,21 +663,19 @@ fn build(
         .with_children(|parent| workshop.ship(parent));
     for (index, body) in session.game.system().bodies.iter().enumerate() {
         let scale = Transform::from_scale(Vec3::splat(body.radius_m as f32));
-        commands
-            .spawn((Place(index), scale, Visibility::default()))
-            .with_children(|parent| match body.kind {
-                BodyKind::Station => workshop.station(parent),
-                BodyKind::Asteroid => workshop.asteroid(parent, index as u64 + 3),
-            });
+        let mut place = commands.spawn((Place(index), scale, Visibility::default()));
+        match body.kind {
+            BodyKind::Station => place.with_children(|parent| workshop.station(parent)),
+            BodyKind::Asteroid => {
+                let mesh = models::asteroid_mesh(index as u64 + 3);
+                ground.0.insert(index, robots::facets(&mesh));
+                place.with_children(|parent| workshop.asteroid(parent, mesh))
+            }
+        };
         commands.spawn((Label(index), text(15.0, Color::srgb(0.6, 0.85, 1.0)), absolute()));
     }
 
-    // L'étoile est à l'origine du système : sa direction est l'opposé de la position du vaisseau.
-    let sun = session.game.ship_state().map_or(Vec3::X, |(frame, _)| {
-        -to_scene(session.game.body_state(frame).position)
-            .as_vec3()
-            .normalize_or_zero()
-    });
+    let sun = session.sun();
     commands.spawn((
         DirectionalLight {
             illuminance: 11_000.0,
@@ -816,6 +830,14 @@ fn orders(
     if letter("r", "R") {
         session.refuel();
     }
+    if letter("f", "F") {
+        session.view = if session.view == View::Robot {
+            View::Chase
+        } else {
+            View::Robot
+        };
+        session.orbit = Vec2::ZERO;
+    }
     if letter("v", "V") {
         session.view = if session.view == View::Chase {
             View::Cockpit
@@ -919,7 +941,8 @@ fn arrange(
         transform.translation = position.as_vec3();
         let turn = match body.kind {
             BodyKind::Station => 0.05,
-            BodyKind::Asteroid => 0.012,
+            // Il tourne en plusieurs heures, et les robots s'y posent.
+            BodyKind::Asteroid => 0.0,
         };
         let lean = Quat::from_rotation_z(0.35);
         transform.rotation = lean * Quat::from_rotation_y(time.elapsed_secs() * turn);
@@ -935,7 +958,7 @@ fn arrange(
     let goal = Transform::default().looking_to(nose, Vec3::Y).rotation;
     let blend = 1.0 - (-1.6 * time.delta_secs()).exp();
     transform.rotation = transform.rotation.slerp(goal, blend);
-    visibility.set_if_neq(shown(session.view == View::Chase));
+    visibility.set_if_neq(shown(matches!(session.view, View::Chase | View::Robot)));
 
     let now = session.game.now();
     let thrusting = session.game.flight().is_some_and(|plan| plan.is_thrusting(now));
@@ -1032,7 +1055,8 @@ fn draw_chart(session: Res<Session>, mut gizmos: Gizmos) {
     for line in chart.lines {
         gizmos.linestrip_gradient(line);
     }
-    for place in &chart.places {
+    let places = chart.places.iter().zip(&chart.shown);
+    for (place, _) in places.filter(|(_, shown)| **shown) {
         gizmos.sphere(*place, 1.6, Color::srgb(0.4, 0.95, 0.8));
     }
     if let Some(meeting) = chart.meeting {
@@ -1041,23 +1065,6 @@ fn draw_chart(session: Res<Session>, mut gizmos: Gizmos) {
         gizmos.line(meeting - Vec3::Z * 4.0, meeting + Vec3::Z * 4.0, red);
     }
     gizmos.sphere(chart.ship, 1.0, Color::srgb(1.0, 0.8, 0.35));
-}
-
-/// Dessine les feux des robots. À cette distance, ils sont trop petits pour que leur forme se voie.
-fn draw_robots(session: Res<Session>, mut gizmos: Gizmos) {
-    if session.view == View::Computer {
-        return;
-    }
-    let bright = Color::linear_rgb(6.0, 3.5, 0.6);
-    for (index, robot) in session.game.robots().iter().enumerate() {
-        let Some(place) = session.robot_place(index, robot) else {
-            continue;
-        };
-        for radius in [2.0, 4.0, 6.0] {
-            gizmos.sphere(place, radius, bright);
-        }
-        gizmos.line(Vec3::ZERO, place, Color::srgba(0.9, 0.6, 0.2, 0.25));
-    }
 }
 
 /// Textes : tableau de bord, noms des lieux, aide et message.
@@ -1092,7 +1099,8 @@ fn read_out(
         let far = map
             .as_ref()
             .map_or(position.length(), |map| map.distances[label.0]);
-        let screen = camera.world_to_viewport(&eye, point).ok();
+        let hidden = map.as_ref().is_some_and(|map| !map.shown[label.0]);
+        let screen = camera.world_to_viewport(&eye, point).ok().filter(|_| !hidden);
         visibility.set_if_neq(shown(screen.is_some()));
         if let Some(mut screen) = screen {
             // Deux lieux confondus à cette échelle : écrire le second nom sous le premier.
