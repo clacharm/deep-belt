@@ -131,8 +131,8 @@ fn an_almost_empty_tank_ends_in_orbit() {
         let left = game.propellant_kg();
         assert!(left < 30, "{left}");
         let mut facts = game.advance_to(later(&game, 60 * DAY)).unwrap();
-        // L'échéance de la dette tombe pendant l'attente.
-        facts.retain(|(_, fact)| *fact != Fact::Paid);
+        // L'échéance et les arrivages tombent pendant l'attente.
+        facts.retain(|(_, fact)| matches!(fact, Fact::Orbiting(_)));
         assert!(matches!(&facts[..], [(_, Fact::Orbiting(place))] if place == LOT));
         assert_eq!(game.propellant_kg(), 0);
         assert!(game.orbit_period().is_some());

@@ -6,6 +6,7 @@
 use simwright::{
     engine::{Command, Engine, Event, SimTime},
     industry::{Battery, BatteryId, Blocked, MachineId, Maintenance, Recipe, Status},
+    replay::Recorder,
     resources::{InventoryId, Line, Refusal, ResourceId, Stores},
     units::{Energy, Mass, Power},
 };
@@ -142,7 +143,7 @@ fn upkeep(content: &Content, part: ResourceId, upkeep: Upkeep) -> Result<Recipe,
 impl<'a> Robot<'a> {
     /// Prépare un robot chargé, neuf et à l'arrêt.
     pub(crate) fn new(
-        engine: &mut Engine,
+        engine: &mut Recorder,
         content: &Content,
         sites: &[Site],
         model: &'a RobotModel,
@@ -160,11 +161,11 @@ impl<'a> Robot<'a> {
             trips.push((site.inventory, recipe));
         }
         let part = cargo::material_id(content, cargo::SPARE_PARTS)?;
-        let parts = open(
-            engine.stores_mut(),
-            part,
-            cargo::amount(content, part, model.parts)?,
-        )?;
+        let parts = engine.add_inventory().map_err(CargoError::from)?;
+        let amount = cargo::amount(content, part, model.parts)?;
+        engine
+            .open(parts, part, amount, amount)
+            .map_err(CargoError::from)?;
         let service = upkeep(content, part, model.service)?;
         // Le premier ordre du joueur donnera au robot son gisement.
         let machine = engine.add_machine(service.clone(), parts, hold);

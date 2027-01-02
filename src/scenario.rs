@@ -7,6 +7,8 @@ use simwright::{
     units::Mass,
 };
 
+use toml::de::DeValue;
+
 use crate::{
     cargo,
     content::{Content, Source},
@@ -15,6 +17,7 @@ use crate::{
     trade::Money,
 };
 
+const NONE: Mass = Mass::from_milligrams(0);
 const POSITIVE: &str = "a positive whole number of kilograms";
 
 /// Stock d'un matériau au quai, au départ.
@@ -25,6 +28,34 @@ pub struct DockStock {
     pub initial: Mass,
     /// Prix d'une tonne, à l'achat comme à la vente.
     pub credits_t: u64,
+    /// Ce que la station consomme par heure, ou zéro.
+    pub hourly_use: Mass,
+}
+
+/// Lot possible d'un arrivage au quai. Un poids double le rend deux fois plus fréquent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lot {
+    pub material: String,
+    pub least: Mass,
+    pub most: Mass,
+    pub weight: u32,
+}
+
+/// Robot qui peut arriver au marché, à un prix tiré entre deux bornes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RobotLot {
+    pub model: String,
+    pub least_credits: u64,
+    pub most_credits: u64,
+    pub weight: u32,
+}
+
+/// Arrivages au hasard : le délai entre deux, en heures, et ce qui peut arriver.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Arrivals<T> {
+    pub shortest_hours: u64,
+    pub longest_hours: u64,
+    pub lots: Vec<T>,
 }
 
 /// Prix qui servent à comparer les vols, en crédits.
@@ -52,6 +83,10 @@ pub struct Scenario {
     pub money: Money,
     /// Robots à vendre au quai, avec leur prix.
     pub robots: Vec<(String, u64)>,
+    /// Graine des tirages : la même redonne les mêmes arrivages.
+    pub seed: u64,
+    pub deliveries: Option<Arrivals<Lot>>,
+    pub robot_deliveries: Option<Arrivals<RobotLot>>,
     /// Cargaison de départ.
     pub cargo: Vec<(String, Mass)>,
     /// Stocks du quai.
@@ -83,6 +118,9 @@ pub(crate) fn read(
             "cargo",
             "dock",
             "robots",
+            "seed",
+            "deliveries",
+            "robot_deliveries",
         ],
     );
     let id = reader.read(&root, "id", "space:name", key);
@@ -164,13 +202,24 @@ pub(crate) fn read(
     for item in reader.list(
         &root,
         "dock",
-        &["material", "capacity_kg", "initial_kg", "credits_t"],
+        &[
+            "material",
+            "capacity_kg",
+            "initial_kg",
+            "credits_t",
+            "hourly_use_kg",
+        ],
     ) {
         let material = material(&mut reader, &item, content, &mut seen);
         let name = material.as_deref();
         let capacity = mass(&mut reader, &item, "capacity_kg", POSITIVE, 1, name, content);
         let initial = mass(&mut reader, &item, "initial_kg", whole, 0, name, content);
         let price = reader.read(&item, "credits_t", credits, positive);
+        let hourly_use = if item.get("hourly_use_kg").is_some() {
+            mass(&mut reader, &item, "hourly_use_kg", whole, 0, name, content).map_or(NONE, |(mass, _)| mass)
+        } else {
+            NONE
+        };
         if let (Some(material), Some((capacity, _)), Some((initial, line)), Some((credits_t, _))) =
             (material, capacity, initial, price)
         {
@@ -186,6 +235,7 @@ pub(crate) fn read(
                 capacity,
                 initial,
                 credits_t,
+                hourly_use,
             });
         }
     }
@@ -198,6 +248,56 @@ pub(crate) fn read(
         let price = reader.read(&item, "credits", credits, positive);
         robots.extend(model.zip(price).map(|((model, _), (price, _))| (model, price)));
     }
+
+    let seed = if root.get("seed").is_some() {
+        reader
+            .read(&root, "seed", "a whole number, zero or more", integer)
+            .map_or(0, |(seed, _)| seed)
+    } else {
+        0
+    };
+    let fields = ["material", "least_kg", "most_kg", "weight"];
+    let deliveries = arrivals(&mut reader, &root, "deliveries", &fields, |reader, item| {
+        // Un arrivage va au quai : il lui faut une place pour ce matériau.
+        let stocked = |value: &DeValue<'_>| {
+            key(value).filter(|key| dock.iter().any(|stock: &DockStock| stock.material == *key))
+        };
+        let material = reader.read(item, "material", "a material stocked by the dock", stocked);
+        let name = material.as_ref().map(|(name, _)| name.as_str());
+        let least = mass(reader, item, "least_kg", POSITIVE, 1, name, content);
+        let most = mass(reader, item, "most_kg", POSITIVE, 1, name, content);
+        let weight = weight(reader, item);
+        let ((least, _), (most, line)) = (least?, most?);
+        if most < least {
+            reader.report(line, &item.at("most_kg"), Problem::Expected("at least least_kg"));
+        }
+        Some(Lot {
+            material: material?.0,
+            least,
+            most,
+            weight: weight?,
+        })
+    });
+    let fields = ["model", "least_credits", "most_credits", "weight"];
+    let robot_deliveries = arrivals(&mut reader, &root, "robot_deliveries", &fields, |reader, item| {
+        let model = reader.read(item, "model", "the id of a robot", |value| {
+            key(value).filter(|key| content.is_none_or(|content| content.robot(key).is_some()))
+        });
+        let least = reader.read(item, "least_credits", credits, positive);
+        let most = reader.read(item, "most_credits", credits, positive);
+        let weight = weight(reader, item);
+        let ((least_credits, _), (most_credits, line)) = (least?, most?);
+        if most_credits < least_credits {
+            let problem = Problem::Expected("at least least_credits");
+            reader.report(line, &item.at("most_credits"), problem);
+        }
+        Some(RobotLot {
+            model: model?.0,
+            least_credits,
+            most_credits,
+            weight: weight?,
+        })
+    });
 
     if errors.len() > before {
         return None;
@@ -219,10 +319,57 @@ pub(crate) fn read(
         },
         money: money?,
         robots,
+        seed,
+        deliveries,
+        robot_deliveries,
         cargo,
         dock,
     };
     Some((scenario, line))
+}
+
+fn weight(reader: &mut Reader<'_>, item: &Fields<'_, '_>) -> Option<u32> {
+    let weight = reader.read(item, "weight", "a whole number from 1 to 1000", |value| {
+        positive(value).filter(|weight| *weight <= 1_000)
+    });
+    u32::try_from(weight?.0).ok()
+}
+
+/// Lit une table d'arrivages. Sans elle, rien n'arrive.
+fn arrivals<'t, 'i, T>(
+    reader: &mut Reader<'_>,
+    root: &Fields<'t, 'i>,
+    name: &str,
+    fields: &[&str],
+    mut lot: impl FnMut(&mut Reader<'_>, &Fields<'t, 'i>) -> Option<T>,
+) -> Option<Arrivals<T>> {
+    root.get(name)?;
+    let table = reader.table(root, name, &["shortest_hours", "longest_hours", "lots"])?;
+    let mut hours = |name| {
+        reader.read(&table, name, "a whole number from 1 to 1000000", |value| {
+            positive(value).filter(|hours| *hours <= 1_000_000)
+        })
+    };
+    let (shortest, longest) = (hours("shortest_hours"), hours("longest_hours"));
+    let items = reader.list(&table, "lots", fields);
+    if items.is_empty() && table.get("lots").is_some() {
+        reader.report(
+            table.line,
+            &table.at("lots"),
+            Problem::Expected("at least one lot"),
+        );
+    }
+    let lots = items.iter().filter_map(|item| lot(reader, item)).collect();
+    let ((shortest_hours, _), (longest_hours, line)) = (shortest?, longest?);
+    if longest_hours < shortest_hours {
+        let problem = Problem::Expected("at least shortest_hours");
+        reader.report(line, &table.at("longest_hours"), problem);
+    }
+    Some(Arrivals {
+        shortest_hours,
+        longest_hours,
+        lots,
+    })
 }
 
 fn money(reader: &mut Reader<'_>, root: &Fields<'_, '_>) -> Option<Money> {

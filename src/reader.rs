@@ -167,7 +167,7 @@ impl<'t, 'i> Fields<'t, 'i> {
         }
     }
 
-    fn get(&self, name: &str) -> Option<(&'t DeValue<'i>, usize)> {
+    pub(crate) fn get(&self, name: &str) -> Option<(&'t DeValue<'i>, usize)> {
         self.table
             .iter()
             .find(|(key, _)| key.get_ref() == name)

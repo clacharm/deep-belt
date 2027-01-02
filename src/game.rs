@@ -3,10 +3,11 @@
 use std::{num::NonZeroU32, time::Duration};
 
 use simwright::{
-    engine::{AppointmentId, Command, Engine, Event, SimDuration, SimTime},
+    engine::{AppointmentId, Command, Engine, Event, Lot, Random, SimDuration, SimTime, Source, SourceId},
+    industry::Recipe,
     replay::{Journal, Recorder},
     resources::{InventoryId, Line, Refusal, ResourceId, Stores},
-    units::Mass,
+    units::{Mass, Power},
 };
 
 use crate::{
@@ -15,7 +16,7 @@ use crate::{
     equipment::{Couch, Engine as Motor, Tank},
     flight::{Drive, FlightError, Goal, Plan, Route, Settings, burnt},
     robot::{self, Robot, RobotNews, Site},
-    scenario::{DockStock, Prices, Scenario},
+    scenario::{self, Arrivals, DockStock, Prices, RobotLot, Scenario},
     system::{Body, BodyKind, State, System, Vector, cross, norm, propagate, scale},
     trade::{self, Account, Payment, Sale},
 };
@@ -42,6 +43,10 @@ pub enum Fact {
     Orbiting(String),
     /// Nouvelle d'un robot du vaisseau, désigné par son rang.
     Robot(usize, RobotNews),
+    /// Un arrivage au quai : matériau et masse livrée, en kilogrammes.
+    Delivered(String, u64),
+    /// Un nouveau robot à vendre, désigné par son modèle.
+    RobotForSale(String),
     /// Échéance de la dette prélevée.
     Paid,
     /// Échéance impayée : la mission est perdue.
@@ -86,8 +91,10 @@ pub struct Offer<'a> {
 #[derive(Default)]
 struct Seen {
     due: Vec<(SimTime, AppointmentId)>,
-    /// Ce qui concerne les robots, seules machines de la partie.
+    /// Ce qui concerne les machines : les robots, et la consommation du quai.
     robots: Vec<Event>,
+    /// Arrivages au quai : date, ressource et quantité livrée.
+    arrivals: Vec<(SimTime, ResourceId, u64)>,
     refusal: Option<Refusal>,
 }
 
@@ -118,10 +125,53 @@ pub struct Game<'a> {
     /// Gisements du système.
     sites: Vec<Site>,
     robots: Vec<Robot<'a>>,
-    /// Robots à vendre. Le moteur n'ajoute pas de machine en cours de partie : ils existent dès le départ.
+    /// Robots à vendre.
     offers: Vec<Offer<'a>>,
+    /// Arrivages de marchandises au quai.
+    source: Option<SourceId>,
+    /// Arrivages de robots : règles, tirages et prochaine date.
+    robot_source: Option<(&'a Arrivals<RobotLot>, Random, SimTime)>,
     /// Faits que l'appelant n'a pas encore reçus.
     facts: Vec<(SimTime, Fact)>,
+}
+
+/// Robots que le marché peut garder en vente.
+const MOST_OFFERS: usize = 5;
+
+fn hours(count: u64) -> Result<SimDuration, FlightError> {
+    SimDuration::from_secs(count * 3_600).ok_or(FlightError::Unreachable)
+}
+
+/// Date du prochain arrivage après `now`, tirée à la seconde.
+fn later<T>(random: &mut Random, arrivals: &Arrivals<T>, now: SimTime) -> SimTime {
+    let wait = random.between(arrivals.shortest_hours * 3_600, arrivals.longest_hours * 3_600);
+    SimTime(now.0.saturating_add(wait * 1_000_000_000))
+}
+
+fn add_source(
+    engine: &mut Engine,
+    content: &Content,
+    scenario: &Scenario,
+    arrivals: &Arrivals<scenario::Lot>,
+    dock: InventoryId,
+) -> Result<SourceId, FlightError> {
+    let mut lots = Vec::new();
+    for lot in &arrivals.lots {
+        let resource = cargo::material_id(content, &lot.material)?;
+        lots.push(Lot {
+            resource,
+            least: cargo::amount(content, resource, lot.least)?,
+            most: cargo::amount(content, resource, lot.most)?,
+            weight: lot.weight,
+        });
+    }
+    Ok(engine.add_source(Source {
+        random: Random::named(scenario.seed, "dock"),
+        shortest: hours(arrivals.shortest_hours)?,
+        longest: hours(arrivals.longest_hours)?,
+        to: dock,
+        lots,
+    })?)
 }
 
 impl<'a> Game<'a> {
@@ -172,6 +222,30 @@ impl<'a> Game<'a> {
         )?;
         let exhaust = reservoir(u64::MAX, 0)?;
         let sites = robot::open_sites(&mut engine, content, system)?;
+        for stock in &scenario.dock {
+            let id = cargo::material_id(content, &stock.material)?;
+            let used = cargo::amount(content, id, stock.hourly_use)?;
+            if used > 0 {
+                let recipe = Recipe {
+                    inputs: vec![(id, used)],
+                    outputs: Vec::new(),
+                    duration: hours(1)?,
+                    power: Power::default(),
+                };
+                engine.add_machine(recipe, dock, dock);
+            }
+        }
+        let source = scenario
+            .deliveries
+            .as_ref()
+            .map(|arrivals| add_source(&mut engine, content, scenario, arrivals, dock))
+            .transpose()?;
+        let robot_source = scenario.robot_deliveries.as_ref().map(|arrivals| {
+            let mut random = Random::named(scenario.seed, "robots");
+            let next = later(&mut random, arrivals, SimTime(0));
+            (arrivals, random, next)
+        });
+        let mut engine = Recorder::new(engine);
         let mut build = |model| Robot::new(&mut engine, content, &sites, model, hold.inventory());
         let robots = vec![build(model)?];
         let mut offers = Vec::new();
@@ -187,7 +261,7 @@ impl<'a> Game<'a> {
             system,
             ship,
             station: &scenario.station,
-            engine: Recorder::new(engine),
+            engine,
             dock,
             hold,
             motor,
@@ -210,6 +284,8 @@ impl<'a> Game<'a> {
             sites,
             robots,
             offers,
+            source,
+            robot_source,
             facts: Vec::new(),
         })
     }
@@ -682,6 +758,9 @@ impl<'a> Game<'a> {
         self.engine.run_until(date, |date, event| match event {
             Event::Due(id) => seen.due.push((date, id)),
             Event::Blocked(..) | Event::MaintenanceFinished(_) => seen.robots.push(event),
+            Event::Arrived {
+                resource, delivered, ..
+            } => seen.arrivals.push((date, resource, delivered)),
             Event::Refused(_, cause) => {
                 seen.refusal.get_or_insert(cause);
             }
@@ -819,7 +898,8 @@ impl<'a> Game<'a> {
             .iter()
             .filter_map(|robot| robot.next_date(self.engine()));
         let due = self.account.due().filter(|date| *date > now);
-        [ship, due].into_iter().flatten().chain(robots).min()
+        let market = self.robot_source.as_ref().map(|(.., next)| *next);
+        [ship, due, market].into_iter().flatten().chain(robots).min()
     }
 
     /// Avance jusqu'à `date`, sans date importante entre les deux, puis applique ce qui s'y passe.
@@ -848,6 +928,16 @@ impl<'a> Game<'a> {
             self.burn(date, burnt)?;
         }
         self.run(date, &mut seen)?;
+        for (date, resource, amount) in std::mem::take(&mut seen.arrivals) {
+            let units = self.hold.units().iter().find(|(id, _)| *id == resource);
+            let mass_kg = units.map_or(0, |(_, unit)| unit * amount / 1_000_000);
+            let stocked =
+                |stock: &&DockStock| cargo::material_id(self.content, &stock.material) == Ok(resource);
+            if let Some(stock) = self.market.iter().find(stocked).filter(|_| mass_kg > 0) {
+                self.facts
+                    .push((date, Fact::Delivered(stock.material.clone(), mass_kg)));
+            }
+        }
         self.follow(std::mem::take(&mut seen.due))?;
         if let Some((body, position, left)) = holding {
             // Le dernier kilogramme sert à se mettre en orbite, pour ne pas tomber.
@@ -865,6 +955,7 @@ impl<'a> Game<'a> {
             };
             self.facts.push((date, fact));
         }
+        self.receive_robot(date)?;
         for index in 0..self.robots.len() {
             let mut news = Vec::new();
             let orders = self.robots[index].update(self.engine.engine(), &seen.robots, &mut news);
@@ -874,6 +965,41 @@ impl<'a> Game<'a> {
         }
         seen.refusal
             .map_or(Ok(()), |cause| Err(CargoError::from(cause).into()))
+    }
+
+    /// Met en vente le robot qui arrive à cette date, s'il y en a un et si le marché a de la place.
+    fn receive_robot(&mut self, date: SimTime) -> Result<(), FlightError> {
+        let Some((arrivals, random, next)) = self.robot_source.as_mut().filter(|(.., next)| *next <= date)
+        else {
+            return Ok(());
+        };
+        let total = arrivals.lots.iter().map(|lot| u64::from(lot.weight)).sum();
+        let mut drawn = random.between(1, total);
+        let found = arrivals.lots.iter().find(|lot| {
+            let weight = u64::from(lot.weight);
+            let here = drawn <= weight;
+            drawn = drawn.saturating_sub(weight);
+            here
+        });
+        // Le prix est tiré même sans place : les arrivages suivants ne changent pas.
+        let found = found.map(|lot| (lot, random.between(lot.least_credits, lot.most_credits)));
+        *next = later(random, arrivals, date);
+        let Some((lot, credits)) = found.filter(|_| self.offers.len() < MOST_OFFERS) else {
+            return Ok(());
+        };
+        let missing = || FlightError::UnknownEquipment(lot.model.clone());
+        let model = self.content.robot(&lot.model).ok_or_else(missing)?;
+        let hold = self.hold.inventory();
+        let robot = Robot::new(&mut self.engine, self.content, &self.sites, model, hold)?;
+        self.offers.push(Offer { robot, credits });
+        self.facts.push((date, Fact::RobotForSale(lot.model.clone())));
+        Ok(())
+    }
+
+    /// Date du prochain arrivage de marchandises au quai.
+    #[must_use]
+    pub fn next_delivery(&self) -> Option<SimTime> {
+        self.engine.engine().source(self.source?)?.next
     }
 
     /// Transmet au moteur les ordres d'un robot.
