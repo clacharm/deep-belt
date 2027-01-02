@@ -609,6 +609,10 @@ impl Session {
 
     /// Vitesse du temps appliquée maintenant.
     fn current_speed(&self) -> u32 {
+        if self.held > 0.0 {
+            // Le départ a lieu quand le joueur le demande, pas des heures plus tard.
+            return 1;
+        }
         let mut chosen = SPEEDS[self.speed];
         if self.view == View::Robot {
             // Un trajet d'une demi-heure se regarde alors en une demi-minute.
@@ -1291,7 +1295,13 @@ fn read_out(
         let far = map
             .as_ref()
             .map_or(position.length(), |map| map.distances[label.0]);
-        let hidden = map.as_ref().is_some_and(|map| !map.shown[label.0]);
+        let hidden = match &map {
+            Some(map) => !map.shown[label.0],
+            // Un lieu plus proche le cache.
+            None => places.iter().zip(bodies).any(|((near, _), body)| {
+                near.length() < position.length() && view::is_behind(position, *near, body.radius_m as f64)
+            }),
+        };
         let screen = camera.world_to_viewport(&eye, point).ok().filter(|_| !hidden);
         visibility.set_if_neq(shown(screen.is_some()));
         if let Some(mut screen) = screen {
@@ -1521,13 +1531,14 @@ fn planning(session: &Session) -> Vec<Line> {
             let lit = index == computer.row;
             shown.push(vec![
                 Cell::button(name, Act::Row(index), lit),
+                // Avant la valeur, dont la longueur change : les boutons ne bougent pas sous la souris.
                 Cell::button("-".to_owned(), Act::Change(index, false), false),
+                Cell::button("+".to_owned(), Act::Change(index, true), false),
                 Cell {
                     text: value,
                     act: None,
                     lit,
                 },
-                Cell::button("+".to_owned(), Act::Change(index, true), false),
             ]);
         }
     } else if let Some(plan) = plan {
@@ -1620,7 +1631,9 @@ pub(crate) mod tests {
         session.computer.play(5.0);
         session.load();
         assert!(session.route.is_some() && session.game.flight().is_none());
+        assert!(session.current_speed() > 1);
         session.hold_departure(true, 1.0);
+        assert_eq!(session.current_speed(), 1, "le temps ralentit pendant l'appui");
         session.hold_departure(false, 0.1);
         session.hold_departure(true, 1.0);
         assert!(session.game.flight().is_none(), "touche relâchée");

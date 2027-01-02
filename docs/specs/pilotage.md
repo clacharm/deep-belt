@@ -304,6 +304,16 @@ Demande de Cédric du 02/01/2027, à faire. Extraire une matière et la vendre c
 
 La part créée à la livraison est un réglage du scénario. Zéro donne une économie où l’argent ne fait que circuler, hors prêts.
 
+**Mise en œuvre proposée**, du plus simple au plus complet :
+
+1. **Registre.** `src/ledger.rs` tient les comptes du joueur, de chaque station et de la banque. L’argent n’y bouge que par trois opérations : virer, créer, détruire. `Account` s’appuie dessus.
+2. **Caisse des stations.** Une vente est un virement de la station au joueur, borné par sa caisse.
+3. **Création à la livraison.** Le jeu compte, pour chaque matériau, la masse extraite qui n’a pas encore créé d’argent. Une livraison crée de l’argent pour cette masse seulement, une seule fois : racheter puis revendre la même tonne ne crée rien.
+4. **Cours.** Le prix dépend du stock, puis de la quantité d’argent en circulation.
+5. **Prêts.** Créer à l’accord, détruire au remboursement.
+
+Aujourd’hui, l’argent est un simple nombre de `src/trade.rs`, hors du journal du moteur. Le registre garde donc son propre historique, daté, pour qu’un rejeu le retrouve.
+
 ## Système solaire, champs d’astéroïdes et lunes
 
 Demandes de Cédric du 02/01/2027, à faire.
