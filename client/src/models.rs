@@ -25,7 +25,7 @@ pub struct Workshop<'a> {
 }
 
 impl Workshop<'_> {
-    fn paint(&mut self, color: Color, metallic: f32) -> Handle<StandardMaterial> {
+    pub(crate) fn paint(&mut self, color: Color, metallic: f32) -> Handle<StandardMaterial> {
         self.materials.add(StandardMaterial {
             base_color: color,
             metallic,
@@ -34,7 +34,7 @@ impl Workshop<'_> {
         })
     }
 
-    fn glow(&mut self, color: LinearRgba) -> Handle<StandardMaterial> {
+    pub(crate) fn glow(&mut self, color: LinearRgba) -> Handle<StandardMaterial> {
         self.materials.add(StandardMaterial {
             base_color: Color::BLACK,
             emissive: color,
@@ -42,7 +42,7 @@ impl Workshop<'_> {
         })
     }
 
-    fn part(
+    pub(crate) fn part(
         &mut self,
         parent: &mut ChildSpawnerCommands,
         mesh: impl Into<Mesh>,

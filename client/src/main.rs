@@ -8,6 +8,7 @@
 
 mod capture;
 mod computer;
+mod fleet;
 mod models;
 mod view;
 
