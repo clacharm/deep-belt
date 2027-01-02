@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::{
     path::{Path, PathBuf},
     process::ExitCode,
@@ -50,6 +51,8 @@ enum Action {
         orbit: bool,
         #[arg(long, value_name = "ID")]
         mine: Option<String>,
+        #[arg(long, value_name = "N", default_value_t = 1)]
+        robots: usize,
         #[arg(long)]
         home: bool,
         #[arg(long, value_name = "ID", default_value = "space:first_trip")]
@@ -132,7 +135,7 @@ fn fly(
     scenario: &str,
     target: &str,
     (aim, within, orbit): (Aim, f64, bool),
-    (mine, home): (Option<&str>, bool),
+    (mine, robots, home): (Option<&str>, usize, bool),
     texts: &Translations,
     language: &str,
 ) -> Result<(), FlightError> {
@@ -150,6 +153,7 @@ fn fly(
         texts,
         language,
     };
+    trip.hire(robots)?;
     trip.travel(&scenario.station, target, goal)?;
     if orbit {
         trip.orbit(target)?;
@@ -185,16 +189,36 @@ impl Trip<'_> {
                 Fact::Missed => event("fly.missed"),
                 Fact::Arrived(place) => at("fly.arrived", place),
                 Fact::Orbiting(place) => at("fly.orbiting", place),
-                Fact::Robot(news) => {
+                Fact::Robot(robot, news) => {
                     let loaded = self.game.hold().loaded_kg(self.game.stores());
                     let news = self.say(news.key(), &[]);
-                    let arguments: [(&str, &dyn std::fmt::Display); 3] =
-                        [("hours", &hours), ("news", &news), ("loaded", &loaded)];
+                    let arguments: [(&str, &dyn std::fmt::Display); 4] = [
+                        ("hours", &hours),
+                        ("robot", &(robot + 1)),
+                        ("news", &news),
+                        ("loaded", &loaded),
+                    ];
                     self.say("fly.robot", &arguments)
                 }
             };
             println!("{line}");
         }
+    }
+
+    /// Achète les robots les moins chers du quai, jusqu'à en avoir ce nombre.
+    fn hire(&mut self, robots: usize) -> Result<(), FlightError> {
+        while self.game.robots().len() < robots {
+            let offers = self.game.offers().iter().enumerate();
+            let cheapest = offers.min_by_key(|(_, offer)| offer.credits);
+            let (index, offer) = cheapest.ok_or(FlightError::UnknownRobot)?;
+            let name = self.say(&offer.robot.model.key, &[]);
+            let credits = self.game.buy_robot(index)?;
+            println!(
+                "{}",
+                self.say("fly.hired", &[("robot", &name), ("credits", &credits)])
+            );
+        }
+        Ok(())
     }
 
     /// Mène un vol complet.
@@ -271,20 +295,22 @@ impl Trip<'_> {
     /// Remplit la soute avec un matériau. Un robot en panne est réparé aussitôt.
     fn mine(&mut self, material: &str) -> Result<(), FlightError> {
         let before = self.game.hold().loaded_kg(self.game.stores());
-        self.game.mine(material)?;
-        let mut done = false;
-        while !done {
+        let mut working: BTreeSet<usize> = (0..self.game.robots().len()).collect();
+        for robot in &working {
+            self.game.mine(*robot, material)?;
+        }
+        while !working.is_empty() {
             // Un quart d'heure : la réparation commence peu après la panne.
             let next = SimTime(self.game.now().0 + 900_000_000_000);
             let facts = self.game.advance_to(next)?;
             self.report(&facts, "");
             for (_, fact) in facts {
-                let Fact::Robot(news) = fact else { continue };
+                let Fact::Robot(robot, news) = fact else { continue };
                 match news {
-                    RobotNews::Broken => self.game.service_robot(self.game.now())?,
+                    RobotNews::Broken => self.game.service_robot(robot, self.game.now())?,
                     RobotNews::Serviced => {}
                     RobotNews::Back | RobotNews::HoldFull | RobotNews::Exhausted | RobotNews::NoParts => {
-                        done = true;
+                        working.remove(&robot);
                     }
                 }
             }
@@ -410,6 +436,7 @@ fn main() -> ExitCode {
             within,
             orbit,
             mine,
+            robots,
             home,
             ..
         } = action
@@ -426,7 +453,7 @@ fn main() -> ExitCode {
             &scenario,
             &target,
             (goal, within, orbit),
-            (mine.as_deref(), home),
+            (mine.as_deref(), robots, home),
             &texts,
             language,
         ) {

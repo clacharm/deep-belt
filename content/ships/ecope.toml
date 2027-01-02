@@ -9,3 +9,5 @@ engine = "space:worn_engine"
 tank = "space:small_tank"
 couch = "space:plain_seats"
 robot = "space:worn_robot"
+# Robots que la baie peut porter, celui-ci compris.
+robot_bays = 3

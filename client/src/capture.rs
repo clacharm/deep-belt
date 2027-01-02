@@ -37,7 +37,7 @@ enum When {
 }
 
 const SHOTS: [(&str, Shot, When); 14] = [
-    ("01-dock", Shot::Outside, When::Docked),
+    ("01-dock", Shot::Dock, When::Docked),
     (
         "02-computer",
         Shot::Computer(Aim::Propellant, Framing::Transfer),
@@ -68,6 +68,8 @@ const SHOTS: [(&str, Shot, When); 14] = [
 /// Ce que montre une image.
 #[derive(Clone, Copy)]
 enum Shot {
+    /// À quai, avec un deuxième robot acheté.
+    Dock,
     Outside,
     Cockpit,
     /// Calculateur, avec un objectif et une vue, au milieu du vol préparé.
@@ -80,11 +82,15 @@ enum Shot {
 
 fn show(session: &mut Session, shot: Shot) {
     match shot {
+        Shot::Dock => {
+            session.view = View::Chase;
+            session.buy_robot();
+        }
         Shot::Outside => session.view = View::Chase,
         Shot::Orbit => {
             session.view = View::Chase;
             session.toggle_orbit();
-            session.toggle_robot();
+            session.toggle_robots();
         }
         Shot::Cockpit => session.view = View::Cockpit,
         Shot::Following => {
