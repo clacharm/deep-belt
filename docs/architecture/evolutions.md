@@ -42,7 +42,7 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 
 **État au 02/01/2027**, révision `f3ec5ad8`. Batteries, usure, entretien et changement de recette couvrent le besoin du robot minier : `tests/robot.rs`. Restent ouverts la chaleur et le partage de la puissance du réacteur entre machines et recharges.
 
-**Livré par le moteur le 02/01/2027**, révision `27086a72`, pas encore adopté ici. Un circuit thermique reçoit la chaleur des cycles et l’évacue par paliers. Chaque machine a sa propre limite. La perte d’une aile se commande à une date. Reste ouvert le partage de la puissance du réacteur, à préciser avec Cédric.
+**Livré par le moteur le 02/01/2027**, révision `27086a72`, pas encore adopté ici. Un circuit thermique reçoit la chaleur des cycles et l’évacue par paliers. Chaque machine a sa propre limite. La perte d’une aile se commande à une date. Le partage de la puissance du réacteur entre machines et recharges est livré aussi, révision `99726ef5` : chacun se sert selon son rang. L’ordre voulu dans le jeu reste à choisir avec Cédric.
 
 ## A5 · Commerce, entreprises et transport
 
