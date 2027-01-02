@@ -6,6 +6,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Five more asteroids in the belt: Lot 12, the Crumb, the Coal Scuttle, the Dirty Snowball and the Anvil, with their own size, density, distance and deposits.
 - Flight calculator: duration and top speed of a straight flight with turnaround at mid-course.
 - Test of flight events against the shared engine, run with the other tests.
 - Specifications of the world, the first mission, physics, mining and markets.
