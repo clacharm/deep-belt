@@ -192,7 +192,7 @@ fn the_ship_waits_for_its_robot() {
         (Task::Idle, 8)
     );
     assert_eq!(loaded(&game), 500);
-    game.unload(IRON, simwright::units::Mass::from_kilograms(500).unwrap())
+    game.sell(IRON, simwright::units::Mass::from_kilograms(500).unwrap())
         .unwrap();
 }
 

@@ -111,6 +111,11 @@ impl Hold {
         self.units.iter().map(total).sum::<u64>() / MILLIGRAMS_PER_KG
     }
 
+    /// Matériaux admis, avec la masse d'une unité de stock en milligrammes.
+    pub(crate) fn units(&self) -> &[(ResourceId, u64)] {
+        &self.units
+    }
+
     /// Cargaison que contient la soute pleine, en kilogrammes.
     #[must_use]
     pub fn capacity_kg(&self, stores: &Stores) -> u64 {

@@ -169,6 +169,24 @@ Les modèles vont du robot d’occasion, lent et fragile, au robot spécialisé.
 - Le vaisseau ne part pas sans son robot. Un trajet commencé se termine toujours.
 - Batterie, usure et entretien sont tenus par le moteur Simwright : un robot est une de ses machines. La recharge ne consomme encore rien du vaisseau.
 
+## Flotte, dépôts et raffinage
+
+Demandes de Cédric du 02/01/2027. Rien n’est encore fait.
+
+- **Plusieurs robots** : ils extraient en même temps et remplissent la soute plus vite. Des **drones de chargement** portent le minerai pendant que les robots miniers restent au front de taille.
+- **Travail sans le vaisseau** : les robots restent sur un astéroïde et remplissent un dépôt sur place. Le joueur fait le tour de ses astéroïdes, et les drones chargent la soute à chaque passage.
+- **Alertes** : chaque site envoie régulièrement son état : minerai en dépôt, batterie, usure, panne, dépôt plein, intrusion. Une alerte porte la date de son envoi.
+- **Vol** : un site laissé seul peut perdre son minerai ou ses robots. Des **robots gardes** réduisent ce risque.
+- **Robots raffineurs** : ils transforment le minerai brut en matière raffinée, plus chère à la tonne. La soute rapporte plus à chaque voyage.
+
+Règles proposées, à confirmer :
+
+- Un dépôt a une capacité. Plein, il arrête les robots du site sans perdre de minerai.
+- Un site a besoin d’énergie et de pièces de rechange sur place, donc d’une visite de temps en temps.
+- Le raffinage prend du temps et de l’énergie et laisse des rejets : la masse sortie, rejets compris, égale la masse entrée.
+- Le risque de vol dépend de la valeur laissée, de la durée et des gardes. Il est tiré d’une graine : rejouée, une partie donne les mêmes vols. Le joueur voit le niveau de risque avant de partir.
+- Robots, drones, gardes et raffineurs s’achètent à quai et sont décrits dans `content/`.
+
 ## Améliorations
 
 Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un équipement est décrit dans un fichier de contenu : en ajouter un ne demande pas de recompiler.
@@ -212,10 +230,14 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 3. **Pilote automatique** : tenir la position et orbiter.
 4. **Extraction** : un premier robot minier, avec les machines du moteur.
 5. **Vente** : vendre la cargaison au retour. La boucle est alors jouable du début à la fin.
-6. **Expertise** : une première sonde et des teneurs incertaines.
-7. **Détection** : des corps à découvrir autour du vaisseau.
-8. **Améliorations** : acheter couchettes, moteur, instruments, robots et sondes.
-9. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
+6. **Flotte** : acheter d’autres robots et des drones de chargement.
+7. **Raffinage** : un robot raffineur et la vente de matière raffinée.
+8. **Sites autonomes** : dépôt sur place, robots laissés au travail, alertes et tournée.
+9. **Expertise** : une première sonde et des teneurs incertaines.
+10. **Détection** : des corps à découvrir autour du vaisseau.
+11. **Vol et gardes** : des sites à protéger.
+12. **Améliorations** : couchettes, moteur, instruments et autres équipements.
+13. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
 
 ## Essais attendus
 
@@ -228,3 +250,6 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 - Une orbite tenue pendant un tour complet revient au même point.
 - Une soute pleine arrête le robot sans perdre de minerai.
 - Un robot ajouté dans un fichier fonctionne sans recompiler.
+- Deux robots remplissent la soute plus vite qu’un seul, sans jamais la dépasser.
+- Raffiner ne crée ni ne perd de masse.
+- Un site laissé seul donne le même résultat, que le joueur avance le temps d’un coup ou par petits pas.

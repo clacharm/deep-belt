@@ -10,8 +10,9 @@ use simwright::{
 use crate::{
     cargo,
     content::{Content, Source},
-    reader::{Fields, Reader, key, kilograms, positive},
+    reader::{Fields, Reader, integer, key, kilograms, positive},
     system::BodyKind,
+    trade::Money,
 };
 
 const POSITIVE: &str = "a positive whole number of kilograms";
@@ -22,11 +23,14 @@ pub struct DockStock {
     pub material: String,
     pub capacity: Mass,
     pub initial: Mass,
+    /// Prix d'une tonne, à l'achat comme à la vente.
+    pub credits_t: u64,
 }
 
 /// Prix qui servent à comparer les vols, en crédits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Prices {
+    /// Prix du quai, ou zéro s'il n'en vend pas.
     pub propellant_t: u64,
     pub hour: u64,
 }
@@ -45,6 +49,7 @@ pub struct Scenario {
     /// Propergol dans le réservoir au départ.
     pub propellant: Mass,
     pub prices: Prices,
+    pub money: Money,
     /// Cargaison de départ.
     pub cargo: Vec<(String, Mass)>,
     /// Stocks du quai.
@@ -71,7 +76,7 @@ pub(crate) fn read(
             "station",
             "ship",
             "propellant_kg",
-            "propellant_credits_t",
+            "money",
             "hour_credits",
             "cargo",
             "dock",
@@ -118,7 +123,7 @@ pub(crate) fn read(
         reader.report(line, "propellant_kg", problem);
     }
     let credits = "a positive whole number of credits";
-    let propellant_t = reader.read(&root, "propellant_credits_t", credits, positive);
+    let money = money(&mut reader, &root);
     let hour = reader.read(&root, "hour_credits", credits, positive);
 
     let mut cargo = Vec::new();
@@ -153,12 +158,19 @@ pub(crate) fn read(
 
     let mut dock = Vec::new();
     let mut seen = BTreeSet::new();
-    for item in reader.list(&root, "dock", &["material", "capacity_kg", "initial_kg"]) {
+    for item in reader.list(
+        &root,
+        "dock",
+        &["material", "capacity_kg", "initial_kg", "credits_t"],
+    ) {
         let material = material(&mut reader, &item, content, &mut seen);
         let name = material.as_deref();
         let capacity = mass(&mut reader, &item, "capacity_kg", POSITIVE, 1, name, content);
         let initial = mass(&mut reader, &item, "initial_kg", whole, 0, name, content);
-        if let (Some(material), Some((capacity, _)), Some((initial, line))) = (material, capacity, initial) {
+        let price = reader.read(&item, "credits_t", credits, positive);
+        if let (Some(material), Some((capacity, _)), Some((initial, line)), Some((credits_t, _))) =
+            (material, capacity, initial, price)
+        {
             if initial > capacity {
                 reader.report(
                     line,
@@ -170,6 +182,7 @@ pub(crate) fn read(
                 material,
                 capacity,
                 initial,
+                credits_t,
             });
         }
     }
@@ -186,13 +199,49 @@ pub(crate) fn read(
         ship,
         propellant: propellant?.0,
         prices: Prices {
-            propellant_t: propellant_t?.0,
+            propellant_t: dock
+                .iter()
+                .find(|stock| stock.material == cargo::PROPELLANT)
+                .map_or(0, |stock| stock.credits_t),
             hour: hour?.0,
         },
+        money: money?,
         cargo,
         dock,
     };
     Some((scenario, line))
+}
+
+fn money(reader: &mut Reader<'_>, root: &Fields<'_, '_>) -> Option<Money> {
+    let allowed = ["credits", "debt", "payment", "payment_hour", "overhaul", "goal"];
+    let table = reader.table(root, "money", &allowed)?;
+    let whole = "a whole number of credits";
+    let some = "a positive whole number of credits";
+    let credits = reader.read(&table, "credits", whole, integer);
+    let debt = reader.read(&table, "debt", whole, integer);
+    let payment = reader.read(&table, "payment", whole, integer);
+    // Un million d'heures : plus d'un siècle.
+    let hour = reader.read(
+        &table,
+        "payment_hour",
+        "a whole number from 1 to 1000000",
+        |value| positive(value).filter(|hour| *hour <= 1_000_000),
+    );
+    let overhaul = reader.read(&table, "overhaul", some, positive);
+    let goal = reader.read(&table, "goal", some, positive);
+    let (debt, (payment, line)) = (debt?.0, payment?);
+    if payment > debt {
+        reader.report(line, &table.at("payment"), Problem::Expected("at most debt"));
+        return None;
+    }
+    Some(Money {
+        credits: credits?.0,
+        debt,
+        payment,
+        payment_hour: hour?.0,
+        overhaul: overhaul?.0,
+        goal: goal?.0,
+    })
 }
 
 /// Lit un matériau connu, cité une seule fois dans la liste.

@@ -137,7 +137,7 @@ fn a_change_of_mass_cancels_the_plan() {
     let content = content();
     let mut game = game(&content);
     let old = fastest(&game, LOT);
-    game.load("space:iron_ore", Mass::from_kilograms(10_000).unwrap())
+    game.buy("space:iron_ore", Mass::from_kilograms(10_000).unwrap())
         .unwrap();
     assert_eq!(game.mass_kg(), 50_000);
     assert_eq!(game.depart(old.clone()), Err(FlightError::Stale));
@@ -160,7 +160,7 @@ fn the_pilot_can_turn_back_in_flight() {
     game.depart(plan).unwrap();
     game.advance_to(middle).unwrap();
     assert_eq!(
-        game.load("space:ice", Mass::from_kilograms(1).unwrap()),
+        game.buy("space:ice", Mass::from_kilograms(1).unwrap()),
         Err(FlightError::NotDocked)
     );
 
@@ -246,8 +246,8 @@ fn a_recorded_game_replays_the_same_way() {
     let content = content();
     let mut game = game(&content);
     let mass = |kilograms| Mass::from_kilograms(kilograms).unwrap();
-    game.load("space:iron_ore", mass(5_000)).unwrap();
-    assert!(game.load("space:iron_ore", mass(1_000_000)).is_err());
+    game.buy("space:iron_ore", mass(5_000)).unwrap();
+    assert!(game.buy("space:iron_ore", mass(20_000)).is_err());
     let plan = fastest(&game, LOT);
     let middle = SimTime(plan.cutoff.0 / 2);
     game.depart(plan).unwrap();

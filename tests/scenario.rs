@@ -15,13 +15,14 @@ ship = "space:ecope"
 system = "space:belt"
 station = "space:sillage"
 propellant_kg = 9000
-propellant_credits_t = 50
+money = { credits = 3000, debt = 12000, payment = 500, payment_hour = 96, overhaul = 800, goal = 3500 }
 hour_credits = 8
 cargo = [{ material = "space:ice", mass_kg = 500 }, { material = "space:iron_ore", mass_kg = 1500 }]
 [[dock]]
 material = "space:iron_ore"
 capacity_kg = 6000
 initial_kg = 1000
+credits_t = 120
 "#;
 
 fn shipped() -> Sources {
@@ -67,7 +68,7 @@ fn game_starts_with_the_stocks_of_the_file() {
 
     // La cargaison de départ se décharge comme une autre et rend sa place.
     let mass = Mass::from_kilograms(1_500).unwrap();
-    game.unload("space:iron_ore", mass).unwrap();
+    assert_eq!(game.sell("space:iron_ore", mass).unwrap().credits, 180);
     assert_eq!(game.hold().free_kg(game.stores()), 19_500);
 }
 
@@ -88,6 +89,13 @@ fn scenario_errors_give_their_place() {
         ("space:sillage", "space:lot_7", "0.toml:5: station"),
         ("= 9000", "= 10001", "0.toml:6: propellant_kg"),
         ("hour_credits = 8", "hour_credits = 0", "0.toml:8: hour_credits"),
+        ("payment = 500", "payment = 12001", "0.toml:7: money.payment"),
+        ("goal = 3500", "goal = 0", "0.toml:7: money.goal"),
+        (
+            "credits_t = 120",
+            "credits_t = -1",
+            "0.toml:14: dock[0].credits_t",
+        ),
         ("space:ice", "space:gold", "0.toml:9: cargo[0].material"),
         ("space:ice", "space:iron_ore", "0.toml:9: cargo[1].material"),
         ("= 500", "= 0", "0.toml:9: cargo[0].mass_kg"),

@@ -33,6 +33,7 @@ use deep_belt::{
     robot::Task,
     system::{BodyKind, norm},
     texts,
+    trade::{Outcome, Payment},
 };
 use simwright::localization::{Translations, requested_language};
 
@@ -84,6 +85,8 @@ struct Session {
     computer: Computer,
     /// Matériau choisi parmi ceux du lieu.
     ore: usize,
+    /// Dernière issue annoncée.
+    outcome: Outcome,
 }
 
 impl Session {
@@ -301,6 +304,71 @@ impl Session {
         Some((-to_scene(ship.position) * ground * away).as_vec3())
     }
 
+    /// Vend la cargaison que le quai peut prendre.
+    fn sell(&mut self) {
+        match self.game.sell_all() {
+            Ok(sales) => {
+                let mass: u64 = sales.iter().map(|sale| sale.mass_kg).sum();
+                let credits: u64 = sales.iter().map(|sale| sale.credits).sum();
+                let text = self.say("client.sold", &[("mass", &mass), ("credits", &credits)]);
+                self.announce(text);
+                self.tell_outcome();
+            }
+            Err(error) => self.refuse(&error),
+        }
+    }
+
+    /// Paie l'échéance de la dette, qui peut faire perdre la mission, puis la révision du moteur.
+    fn settle(&mut self) {
+        let account = self.game.account();
+        let (result, key) = if account.payment() == Payment::Due {
+            (self.game.pay(), "client.paid")
+        } else if !account.is_overhauled() {
+            (self.game.overhaul(), "client.overhauled")
+        } else {
+            (Ok(()), "client.nothing_due")
+        };
+        match result {
+            Ok(()) => {
+                let text = self.say(key, &[]);
+                self.announce(text);
+                self.tell_outcome();
+            }
+            Err(error) => self.refuse(&error),
+        }
+    }
+
+    /// Annonce la fin de la mission. La partie continue ensuite.
+    fn tell_outcome(&mut self) {
+        let outcome = self.game.account().outcome();
+        if outcome != self.outcome {
+            self.outcome = outcome;
+            let goal = self.game.account().terms().goal;
+            let text = self.say(outcome.key(), &[("goal", &goal)]);
+            self.announce(text);
+        }
+    }
+
+    /// Lignes du tableau de bord sur l'argent et la mission.
+    fn money_lines(&self) -> Vec<String> {
+        let account = self.game.account();
+        let (credits, goal) = (account.credits(), account.terms().goal);
+        let mut lines = vec![self.say("client.money", &[("credits", &credits), ("goal", &goal)])];
+        if !account.is_overhauled() {
+            let amount = account.terms().overhaul;
+            lines.push(self.say("client.overhaul_due", &[("credits", &amount)]));
+        }
+        if let Some(due) = account.due() {
+            let left = view::clock(seconds(due) - seconds(self.game.now()));
+            let amount = account.terms().payment;
+            lines.push(self.say("client.payment_due", &[("credits", &amount), ("time", &left)]));
+        }
+        if account.outcome() != Outcome::Running {
+            lines.push(self.say(account.outcome().key(), &[("goal", &goal)]));
+        }
+        lines
+    }
+
     fn refuel(&mut self) {
         let added = self
             .game
@@ -457,6 +525,7 @@ fn session(arguments: &Arguments) -> Result<Session, String> {
         orbit: Vec2::ZERO,
         computer: Computer::new(),
         ore: 0,
+        outcome: Outcome::Running,
     };
     if session.game.location() == Some(session.target_key()) {
         session.next_target(true);
@@ -622,6 +691,12 @@ fn orders(
         if letter("m", "M") {
             session.toggle_robot();
         }
+        if letter("t", "T") {
+            session.sell();
+        }
+        if letter("p", "P") {
+            session.settle();
+        }
         if letter("g", "G") {
             session.ore += 1;
         }
@@ -692,9 +767,12 @@ fn advance(mut session: ResMut<Session>, time: Res<Time>) {
                         session.say("client.arrived", &[("place", &name)])
                     }
                     Fact::Robot(news) => session.say(news.key(), &[]),
+                    Fact::Paid => session.say("client.paid", &[]),
+                    Fact::Missed => session.say("client.missed", &[]),
                     Fact::Orbiting(_) => session.say("client.forced_orbit", &[]),
                 };
                 session.announce(text);
+                session.tell_outcome();
             }
         }
         Err(error) => {
@@ -958,6 +1036,7 @@ fn read_out(
     let (left, full) = (game.propellant_kg(), game.tank_kg());
     lines.push(session.say("client.propellant", &[("left", &left), ("full", &full)]));
     lines.extend(session.robot_lines());
+    lines.extend(session.money_lines());
     let rate = if session.paused {
         session.say("client.paused", &[])
     } else {

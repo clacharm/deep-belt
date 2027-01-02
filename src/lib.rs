@@ -10,3 +10,4 @@ pub mod robot;
 pub mod scenario;
 pub mod system;
 pub mod texts;
+pub mod trade;

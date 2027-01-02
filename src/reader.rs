@@ -118,6 +118,25 @@ impl<'a> Reader<'a> {
         found
     }
 
+    /// Lit une table obligatoire.
+    pub(crate) fn table<'t, 'i>(
+        &mut self,
+        fields: &Fields<'t, 'i>,
+        name: &str,
+        allowed: &[&str],
+    ) -> Option<Fields<'t, 'i>> {
+        let Some((value, offset)) = fields.get(name) else {
+            self.report(fields.line, &fields.at(name), Problem::Missing);
+            return None;
+        };
+        let (line, path) = (self.line_at(offset), fields.at(name));
+        let Some(table) = value.as_table() else {
+            self.report(line, &path, Problem::Expected("a table"));
+            return None;
+        };
+        Some(self.fields(table, path, line, allowed))
+    }
+
     pub(crate) fn report(&mut self, line: usize, path: &str, problem: Problem) {
         self.errors.push(Diagnostic {
             file: self.source.name.clone(),
@@ -156,7 +175,8 @@ impl<'t, 'i> Fields<'t, 'i> {
     }
 }
 
-fn integer(value: &DeValue<'_>) -> Option<u64> {
+/// Nombre entier, zéro compris.
+pub(crate) fn integer(value: &DeValue<'_>) -> Option<u64> {
     let integer = value.as_integer()?;
     u64::from_str_radix(integer.as_str(), integer.radix()).ok()
 }
