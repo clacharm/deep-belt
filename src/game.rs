@@ -905,6 +905,7 @@ impl<'a> Game<'a> {
     /// Avance jusqu'à `date`, sans date importante entre les deux, puis applique ce qui s'y passe.
     fn step(&mut self, date: SimTime) -> Result<(), FlightError> {
         let mut seen = Seen::default();
+        let known = self.facts.len();
         // Une poussée finie, ou un kilogramme brûlé sur place, quitte le réservoir à sa date exacte.
         let holding = match &self.place {
             Place::At(key, Stay::Hold { position, next }) if (*next).max(self.soon()) <= date => {
@@ -963,6 +964,8 @@ impl<'a> Game<'a> {
                 .extend(news.into_iter().map(|news| (date, Fact::Robot(index, news))));
             self.order(orders)?;
         }
+        // Arrivages et phases du vol sont lus séparément : les remettre dans l'ordre.
+        self.facts[known..].sort_by_key(|(date, _)| *date);
         seen.refusal
             .map_or(Ok(()), |cause| Err(CargoError::from(cause).into()))
     }

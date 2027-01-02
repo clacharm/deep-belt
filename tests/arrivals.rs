@@ -5,6 +5,7 @@ use std::path::Path;
 
 use deep_belt::{
     content::{Content, Sources},
+    flight::Goal,
     game::{Fact, Game},
     robot::Task,
 };
@@ -80,6 +81,23 @@ fn the_same_seed_gives_the_same_game_at_any_pace() {
     let text = direct.1.journal().save(same.catalog()).unwrap();
     let journal = Journal::load(&text, same.catalog()).unwrap();
     assert!(journal.replay(|_, _| {}).unwrap().same_world(direct.1.engine()));
+}
+
+/// Un arrivage pendant un vol prend sa place entre les phases du vol.
+#[test]
+fn news_come_in_the_order_of_their_dates() {
+    let content = content(&[
+        ("shortest_hours = 20", "shortest_hours = 1"),
+        ("longest_hours = 60", "longest_hours = 1"),
+    ]);
+    let mut game = game(&content);
+    let (_, plan) = game.automatic("space:lot_7", Goal::Time).unwrap();
+    let arrival = plan.arrival;
+    game.depart(plan).unwrap();
+    let facts = game.advance_to(arrival).unwrap();
+    assert!(facts.iter().any(|(_, fact)| matches!(fact, Fact::Delivered(..))));
+    assert!(facts.iter().any(|(_, fact)| *fact == Fact::Ignition));
+    assert!(facts.is_sorted_by_key(|(date, _)| *date), "{facts:?}");
 }
 
 #[test]
