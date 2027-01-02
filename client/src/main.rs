@@ -30,7 +30,7 @@ use deep_belt::{
     equipment::STANDARD_GRAVITY,
     flight::FlightError,
     game::{Fact, Game, seconds},
-    system::BodyKind,
+    system::{BodyKind, norm},
     texts,
 };
 use simwright::localization::{Translations, requested_language};
@@ -184,6 +184,41 @@ impl Session {
         }
     }
 
+    /// Passe de l'arrêt à l'orbite, ou l'inverse.
+    fn toggle_orbit(&mut self) {
+        let orbiting = self.game.orbit_period().is_some();
+        let (result, key) = if orbiting {
+            (self.game.hold_position(), "client.holding")
+        } else {
+            (self.game.orbit(), "client.in_orbit")
+        };
+        match result {
+            Ok(()) => {
+                let text = self.say(key, &[]);
+                self.announce(text);
+            }
+            Err(error) => self.refuse(&error),
+        }
+    }
+
+    /// Double la distance au lieu, ou la divise par deux.
+    fn change_distance(&mut self, away: bool) {
+        let result = self.game.ship_state().and_then(|(body, state)| {
+            let wanted = norm(state.position) * if away { 2.0 } else { 0.5 };
+            let wanted = wanted.clamp(body.parking_m as f64, self.game.system().reach(body));
+            let plan = self.game.plan_distance(wanted)?;
+            self.game.depart(plan)?;
+            Ok(wanted)
+        });
+        match result {
+            Ok(wanted) => {
+                let text = self.say("client.moving", &[("distance", &view::distance(wanted))]);
+                self.announce(text);
+            }
+            Err(error) => self.refuse(&error),
+        }
+    }
+
     fn refuel(&mut self) {
         match self.game.refuel() {
             Ok(added) => {
@@ -203,6 +238,9 @@ impl Session {
     fn current_speed(&self) -> u32 {
         let chosen = SPEEDS[self.speed];
         let now = seconds(self.game.now());
+        if let Some(period) = self.game.orbit_period() {
+            return chosen.min(view::orbit_speed(period));
+        }
         self.game.flight().map_or(chosen, |plan| {
             view::allowed_speed(chosen, now - seconds(plan.departure), seconds(plan.arrival) - now)
         })
@@ -488,6 +526,10 @@ fn orders(
         session.speed = (session.speed + 1).min(SPEEDS.len() - 1);
     } else if keys.just_pressed(Key::ArrowDown) {
         session.speed = session.speed.saturating_sub(1);
+    } else if keys.just_pressed(Key::ArrowRight) {
+        session.change_distance(true);
+    } else if keys.just_pressed(Key::ArrowLeft) {
+        session.change_distance(false);
     }
     if letter("r", "R") {
         session.refuel();
@@ -508,8 +550,12 @@ fn orders(
         }
     }
     if letter("o", "O") {
-        session.computer.framing = session.computer.framing.next();
-        session.computer.zoom = 1.0;
+        if session.view == View::Computer {
+            session.computer.framing = session.computer.framing.next();
+            session.computer.zoom = 1.0;
+        } else {
+            session.toggle_orbit();
+        }
     }
     if buttons.pressed(MouseButton::Left) {
         session.orbit -= motion.delta * 0.005;
@@ -532,12 +578,15 @@ fn advance(mut session: ResMut<Session>, time: Res<Time>) {
                     Fact::Ignition => session.say("client.ignition", &[]),
                     Fact::Arrived(place) => {
                         let name = session.say(&place, &[]);
-                        session.next_target(true);
+                        if session.target_key() == place {
+                            session.next_target(true);
+                        }
                         if session.view == View::Computer {
                             session.open_computer();
                         }
                         session.say("client.arrived", &[("place", &name)])
                     }
+                    Fact::Orbiting(_) => session.say("client.forced_orbit", &[]),
                 };
                 session.announce(text);
             }
@@ -759,17 +808,29 @@ fn read_out(
         }
         None => {
             let name = session.say(game.location().unwrap_or_default(), &[]);
-            session.say("client.stopped", &[("place", &name)])
+            let key = if game.orbit_period().is_some() {
+                "client.orbiting"
+            } else {
+                "client.stopped"
+            };
+            session.say(key, &[("place", &name)])
         }
     }];
     if let Some(plan) = game.flight() {
         let left = view::clock(seconds(plan.arrival) - now);
         lines.push(session.say("client.left", &[("time", &left)]));
     }
+    if let Some(period) = game.orbit_period() {
+        let time = view::clock(period);
+        lines.push(session.say("client.period", &[("time", &time)]));
+    }
     if let Some(index) = bodies.iter().position(|body| body.key == session.focus()) {
         let (position, velocity) = places[index];
         let far = view::distance(position.length());
-        let speed = format!("{:.0}", velocity.length());
+        // Une orbite autour d'un petit astéroïde se parcourt à quelques décimètres par seconde.
+        let speed = velocity.length();
+        let digits = if speed < 10.0 { 2 } else { 0 };
+        let speed = format!("{speed:.digits$}");
         lines.push(session.say("client.distance", &[("distance", &far)]));
         lines.push(session.say("client.speed", &[("speed", &speed)]));
     }

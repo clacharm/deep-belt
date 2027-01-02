@@ -20,6 +20,11 @@ pub fn allowed_speed(chosen: u32, since_departure: f64, before_arrival: f64) -> 
     chosen.min(after.min(before) as u32).max(1)
 }
 
+/// Plus grande vitesse du temps en orbite : un tour dure au moins 40 secondes à l'écran.
+pub fn orbit_speed(period: f64) -> u32 {
+    ((period / 40.0) as u32).max(1)
+}
+
 /// Nombres pseudo-aléatoires entre 0 et 1, toujours les mêmes : le décor ne change pas d'une fois à l'autre.
 pub struct Noise(u64);
 

@@ -37,6 +37,12 @@ pub enum FlightError {
     Stale,
     #[error("le vaisseau n'est pas à quai")]
     NotDocked,
+    /// Un vol est en cours.
+    #[error("le vaisseau est en vol")]
+    InFlight,
+    /// Trop près du sol, ou trop loin pour que le lieu retienne le vaisseau.
+    #[error("distance impossible autour de ce lieu")]
+    Distance,
     #[error("refus du moteur : {0:?}")]
     Engine(engine::Error),
     #[error(transparent)]
@@ -56,6 +62,8 @@ impl FlightError {
             Self::Propellant { .. } => "flight_error.propellant",
             Self::Stale => "flight_error.stale",
             Self::NotDocked => "flight_error.not_docked",
+            Self::InFlight => "flight_error.in_flight",
+            Self::Distance => "flight_error.distance",
             Self::Engine(_) => "flight_error.engine",
             Self::Cargo(_) => "flight_error.cargo",
         }
@@ -186,11 +194,12 @@ impl Burns {
 }
 
 /// Propergol brûlé pour un changement de vitesse, d'après l'équation de Tsiolkovski.
-fn burnt(mass: f64, exhaust: f64, change: f64) -> f64 {
+pub(crate) fn burnt(mass: f64, exhaust: f64, change: f64) -> f64 {
     mass * -(-change / exhaust).exp_m1()
 }
 
 impl<'a> Route<'a> {
+    /// Le vol finit à `stop_m` mètres du centre de la destination.
     pub(crate) fn new(
         system: &'a System,
         frame: &'a Body,
@@ -198,6 +207,7 @@ impl<'a> Route<'a> {
         start: State,
         departure: SimTime,
         drive: Drive,
+        stop_m: f64,
     ) -> Result<Self, FlightError> {
         let mut route = Self {
             system,
@@ -214,7 +224,7 @@ impl<'a> Route<'a> {
         if distance <= 0.0 {
             return Err(FlightError::SamePlace);
         }
-        route.parking = scale(away, target.parking_m as f64 / distance);
+        route.parking = scale(away, stop_m / distance);
         Ok(route)
     }
 
