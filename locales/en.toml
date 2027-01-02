@@ -168,6 +168,11 @@ locale = "en"
 "space:titanium_ore" = "Titanium ore"
 "space:lot_7" = "Lot 7"
 "space:sillage" = "Sillage"
+"space:lot_12" = "Lot 12"
+"space:crumb" = "The Crumb"
+"space:scuttle" = "The Coal Scuttle"
+"space:snowball" = "The Dirty Snowball"
+"space:anvil" = "The Anvil"
 
 # What a content file must hold, after “expected”. The key is the phrase used in src/.
 "space:name" = "space:name"

@@ -29,3 +29,74 @@ deposits = [
     { material = "space:iron_ore", mass_kg = 400_000 },
     { material = "space:ice", mass_kg = 30_000 },
 ]
+
+# Proche et pauvre : un caillou pierreux vite atteint, qui rapporte peu.
+[[bodies]]
+id = "space:lot_12"
+kind = "asteroid"
+position_km = [403_988_000, -31_000, 2_000]
+velocity_m_s = [5, 18_125, -1]
+radius_m = 350
+parking_m = 1_100
+density_kg_m3 = 2_700
+deposits = [
+    { material = "space:silicates", mass_kg = 90_000 },
+    { material = "space:iron_ore", mass_kg = 12_000 },
+]
+
+# Minuscule, presque sans gravité : un tas de gravats avec un peu de nickel, moins d'une soute en tout.
+[[bodies]]
+id = "space:crumb"
+kind = "asteroid"
+position_km = [404_022_000, 55_000, -4_000]
+velocity_m_s = [-8, 18_123, 2]
+radius_m = 40
+parking_m = 150
+density_kg_m3 = 1_900
+deposits = [
+    { material = "space:nickel_ore", mass_kg = 9_000 },
+    { material = "space:iron_ore", mass_kg = 6_000 },
+]
+
+# Carboné : sombre, léger et poreux.
+[[bodies]]
+id = "space:scuttle"
+kind = "asteroid"
+position_km = [403_955_000, 140_000, 8_000]
+velocity_m_s = [4, 18_126, -3]
+radius_m = 750
+parking_m = 2_300
+density_kg_m3 = 1_400
+deposits = [
+    { material = "space:carbon", mass_kg = 220_000 },
+    { material = "space:silicates", mass_kg = 60_000 },
+    { material = "space:ice", mass_kg = 35_000 },
+]
+
+# Glacé : surtout de l'eau gelée, mêlée de poussières.
+[[bodies]]
+id = "space:snowball"
+kind = "asteroid"
+position_km = [404_050_000, -225_000, -15_000]
+velocity_m_s = [-4, 18_122, 4]
+radius_m = 950
+parking_m = 2_900
+density_kg_m3 = 1_100
+deposits = [
+    { material = "space:ice", mass_kg = 600_000 },
+    { material = "space:carbon", mass_kg = 25_000 },
+]
+
+# Métallique, loin et riche : le noyau d'un ancien petit corps brisé.
+[[bodies]]
+id = "space:anvil"
+kind = "asteroid"
+position_km = [403_930_000, -345_000, 20_000]
+velocity_m_s = [31, 18_127, -5]
+radius_m = 500
+parking_m = 1_500
+density_kg_m3 = 5_300
+deposits = [
+    { material = "space:iron_ore", mass_kg = 700_000 },
+    { material = "space:nickel_ore", mass_kg = 180_000 },
+]

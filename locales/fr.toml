@@ -168,6 +168,11 @@ locale = "fr"
 "space:titanium_ore" = "Minerai de titane"
 "space:lot_7" = "Lot 7"
 "space:sillage" = "Sillage"
+"space:lot_12" = "Lot 12"
+"space:crumb" = "La Miette"
+"space:scuttle" = "La Charbonnière"
+"space:snowball" = "La Boule sale"
+"space:anvil" = "L’Enclume"
 
 # Ce qu'attend un fichier de contenu, après « attendu ». La clé est la phrase écrite dans src/.
 "space:name" = "espace:nom"
