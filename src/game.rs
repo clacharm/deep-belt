@@ -14,7 +14,7 @@ use crate::{
     content::{Content, Ship},
     equipment::{Couch, Engine as Motor, Tank},
     flight::{Drive, FlightError, Goal, Plan, Route, Settings, burnt},
-    robot::{Order, Robot, RobotNews, Site, Task},
+    robot::{Robot, RobotNews, Site, Task},
     scenario::{Prices, Scenario},
     system::{Body, BodyKind, State, System, Vector, cross, norm, propagate, scale},
 };
@@ -73,8 +73,8 @@ struct Flight {
 #[derive(Default)]
 struct Seen {
     due: Vec<(SimTime, AppointmentId)>,
-    /// Trajets finis par le robot.
-    trips: u64,
+    /// Ce qui concerne le robot, seule machine de la partie.
+    robot: Vec<Event>,
     refusal: Option<Refusal>,
 }
 
@@ -258,7 +258,8 @@ impl<'a> Game<'a> {
             self.robot.model.mass,
         ];
         let dry: u64 = parts.iter().map(|mass| mass.milligrams() / 1_000_000).sum();
-        dry + self.propellant_kg() + self.hold.loaded_kg(self.stores())
+        let parts = self.robot.parts_kg(self.stores());
+        dry + parts + self.propellant_kg() + self.hold.loaded_kg(self.stores())
     }
 
     /// Ce que peut le vaisseau à cet instant.
@@ -454,6 +455,23 @@ impl<'a> Game<'a> {
         Ok(amount)
     }
 
+    /// Complète les pièces de rechange du robot avec celles du quai. Rend la masse ajoutée, en kilogrammes.
+    ///
+    /// # Errors
+    /// Refuse hors du quai.
+    pub fn restock_parts(&mut self) -> Result<u64, FlightError> {
+        self.at_dock()?;
+        let (part, parts) = (self.robot.part, self.robot.parts);
+        let stock = |inventory| self.stores().balance(inventory, part);
+        let free = stock(self.dock).map_or(0, |balance| balance.free());
+        let amount = free.min(stock(parts).map_or(0, |balance| balance.room()));
+        let before = self.robot.parts_kg(self.stores());
+        if amount > 0 {
+            self.carry((Line::new(self.dock, part, amount), parts))?;
+        }
+        Ok(self.robot.parts_kg(self.stores()) - before)
+    }
+
     /// Exécute un transport à la première date possible, une nanoseconde plus tard : il entre ainsi dans le journal.
     fn carry(&mut self, (line, to): Move) -> Result<(), FlightError> {
         let date = self.soon();
@@ -470,7 +488,7 @@ impl<'a> Game<'a> {
     fn run(&mut self, date: SimTime, seen: &mut Seen) -> Result<(), FlightError> {
         self.engine.run_until(date, |date, event| match event {
             Event::Due(id) => seen.due.push((date, id)),
-            Event::Finished(_) => seen.trips += 1,
+            Event::Blocked(..) | Event::MaintenanceFinished(_) => seen.robot.push(event),
             Event::Refused(_, cause) => {
                 seen.refusal.get_or_insert(cause);
             }
@@ -527,7 +545,7 @@ impl<'a> Game<'a> {
             return Err(FlightError::Stale);
         }
         plan.check()?;
-        if matches!(self.robot.task(), Task::Mining(_)) {
+        if self.robot.task(self.engine()) == Task::Mining {
             return Err(FlightError::RobotOut);
         }
         let mut booked = Vec::new();
@@ -546,7 +564,8 @@ impl<'a> Game<'a> {
             return Err(FlightError::Unreachable);
         };
         // Le robot à bord ne retournera pas au gisement que le vaisseau quitte.
-        self.robot.recall(self.now());
+        let orders = self.robot.recall(self.engine.engine());
+        self.order(orders)?;
         let burning = self.burning_kg();
         if burning > 0 {
             let date = self.soon();
@@ -642,20 +661,18 @@ impl<'a> Game<'a> {
             }
         }
         let mut news = Vec::new();
-        let order = self.robot.update(self.engine.engine(), seen.trips, &mut news);
+        let orders = self.robot.update(self.engine.engine(), &seen.robot, &mut news);
         self.facts
             .extend(news.into_iter().map(|news| (date, Fact::Robot(news))));
-        self.order(order)?;
+        self.order(orders)?;
         seen.refusal
             .map_or(Ok(()), |cause| Err(CargoError::from(cause).into()))
     }
 
-    /// Transmet au moteur le nombre de trajets à faire.
-    fn order(&mut self, order: Option<Order>) -> Result<(), FlightError> {
-        if let Some((machine, trips)) = order {
-            let cycles = Some(trips);
-            self.engine
-                .submit(self.soon(), Command::SetCycles { machine, cycles })?;
+    /// Transmet au moteur les ordres du robot.
+    fn order(&mut self, orders: Vec<Command>) -> Result<(), FlightError> {
+        for command in orders {
+            self.engine.submit(self.soon(), command)?;
         }
         Ok(())
     }
@@ -698,8 +715,8 @@ impl<'a> Game<'a> {
             .iter()
             .position(found)
             .ok_or(FlightError::NoDeposit)?;
-        let order = self.robot.send(site, self.now())?;
-        self.order(order)
+        let orders = self.robot.send(site, self.engine.engine())?;
+        self.order(orders)
     }
 
     /// Rappelle le robot : il finit son trajet, puis reste à bord.
@@ -707,13 +724,18 @@ impl<'a> Game<'a> {
     /// # Errors
     /// Rend le refus du moteur.
     pub fn recall(&mut self) -> Result<(), FlightError> {
-        let order = self.robot.recall(self.now());
-        self.order(order)
+        let orders = self.robot.recall(self.engine.engine());
+        self.order(orders)
     }
 
     /// Programme l'entretien du robot, ou sa réparation s'il est en panne. Une date passée vaut tout de suite.
-    pub fn service_robot(&mut self, date: SimTime) {
-        self.robot.plan_service(date.max(self.soon()));
+    /// Il finit d'abord son trajet, et reprend sa mission ensuite.
+    ///
+    /// # Errors
+    /// Refuse s'il manque des pièces de rechange.
+    pub fn service_robot(&mut self, date: SimTime) -> Result<(), FlightError> {
+        let date = date.max(self.soon());
+        self.robot.plan_service(date, self.engine.engine())
     }
 
     /// Avance du temps réel écoulé, multiplié par la vitesse choisie.

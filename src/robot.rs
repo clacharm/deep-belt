@@ -1,19 +1,19 @@
-//! Robot minier : ce que fait le robot du vaisseau, trajet après trajet.
+//! Robot minier du vaisseau.
 //!
-//! Le moteur mène les trajets : chaque gisement a sa machine, qui prend le minerai et le pose en soute. Le jeu
-//! décide du nombre de trajets, d'après la batterie et l'usure.
+//! Le robot est une machine du moteur : ses trajets prennent le minerai dans un gisement et le posent en soute, sa
+//! batterie les limite, et l'usure l'arrête. Le jeu décide quand il part, se recharge et s'entretient.
 
 use simwright::{
-    engine::{Engine, SimDuration, SimTime},
-    industry::{Blocked, MachineId, Recipe, Status},
-    resources::{InventoryId, Refusal, ResourceId},
-    units::Power,
+    engine::{Command, Engine, Event, SimTime},
+    industry::{Battery, BatteryId, Blocked, MachineId, Maintenance, Recipe, Status},
+    resources::{InventoryId, Line, Refusal, ResourceId, Stores},
+    units::{Energy, Mass, Power},
 };
 
 use crate::{
     cargo::{self, CargoError},
     content::Content,
-    equipment::RobotModel,
+    equipment::{RobotModel, Upkeep},
     flight::FlightError,
     system::System,
 };
@@ -29,7 +29,9 @@ pub enum RobotNews {
     Exhausted,
     /// En panne à bord, son chargement livré. Il faut le réparer.
     Broken,
-    /// Entretien ou réparation terminé.
+    /// L'entretien demandé attend des pièces de rechange.
+    NoParts,
+    /// Entretien ou réparation terminé. Le robot reprend sa mission, s'il en avait une.
     Serviced,
 }
 
@@ -42,6 +44,7 @@ impl RobotNews {
             Self::HoldFull => "robot.hold_full",
             Self::Exhausted => "robot.exhausted",
             Self::Broken => "robot.broken",
+            Self::NoParts => "robot.no_parts",
             Self::Serviced => "robot.serviced",
         }
     }
@@ -52,12 +55,14 @@ impl RobotNews {
 pub enum Task {
     /// À bord, sans rien à faire.
     Idle,
-    /// Trajets vers le gisement de ce rang.
-    Mining(usize),
-    /// À bord, en charge jusqu'à cette date, puis retour au gisement s'il y en a un.
-    Charging(SimTime, Option<usize>),
+    /// Dehors, ou sur le point de partir.
+    Mining,
+    /// À bord, en charge jusqu'à cette date.
+    Charging(SimTime),
     /// À bord, en entretien ou en réparation jusqu'à cette date.
-    Servicing(SimTime, Option<usize>),
+    Servicing(SimTime),
+    /// À bord, en panne.
+    Broken,
 }
 
 /// Un matériau à extraire dans un lieu.
@@ -69,7 +74,7 @@ pub struct Site {
     pub(crate) resource: ResourceId,
     /// Masse d'une unité de stock, en milligrammes.
     pub(crate) unit_mg: u64,
-    machine: MachineId,
+    recipe: Recipe,
 }
 
 /// Robot du vaisseau.
@@ -77,28 +82,42 @@ pub struct Site {
 pub struct Robot<'a> {
     pub model: &'a RobotModel,
     pub(crate) sites: Vec<Site>,
-    pub(crate) task: Task,
-    /// Trajets que permet encore la batterie.
-    pub(crate) charge: u64,
-    /// Trajets faits depuis le dernier entretien.
-    pub(crate) wear: u64,
-    /// Date où le moteur reçoit le dernier ordre donné à la machine.
+    machine: MachineId,
+    battery: BatteryId,
+    /// Énergie d'un trajet.
+    trip_energy: Energy,
+    hold: InventoryId,
+    /// Réserve de pièces de rechange.
+    pub(crate) parts: InventoryId,
+    pub(crate) part: ResourceId,
+    /// Gisement de la mission, où le robot retourne après une charge ou un entretien.
+    site: Option<usize>,
+    /// Fin de la charge en cours.
+    charging: Option<SimTime>,
+    /// Date où le moteur reçoit les derniers ordres.
     ordered: SimTime,
+    /// Le joueur attend le retour du robot.
     recalled: bool,
-    /// La machine a reçu l'ordre de s'arrêter après le trajet en cours.
-    stopping: bool,
+    /// La panne en cours a été annoncée.
+    told: bool,
     service_at: Option<SimTime>,
 }
 
-/// Ordre à donner à une machine : le nombre de trajets à faire encore.
-pub(crate) type Order = (MachineId, u64);
+/// Plus grand nombre de trajets commandés d'un coup.
+const MOST_TRIPS: u64 = 10_000;
 
-fn after(now: SimTime, minutes: u64) -> SimTime {
-    SimTime(now.0.saturating_add(minutes.saturating_mul(60_000_000_000)))
+fn upkeep(content: &Content, part: ResourceId, upkeep: Upkeep) -> Result<Recipe, CargoError> {
+    Ok(Recipe {
+        inputs: vec![(part, cargo::amount(content, part, upkeep.parts)?)],
+        outputs: Vec::new(),
+        duration: upkeep.duration,
+        // Le robot est à bord : l'entretien ne prend rien à sa batterie.
+        power: Power::default(),
+    })
 }
 
 impl<'a> Robot<'a> {
-    /// Ouvre les gisements du système et prépare leurs machines, à l'arrêt.
+    /// Ouvre les gisements du système et prépare le robot, chargé, neuf et à l'arrêt.
     pub(crate) fn new(
         engine: &mut Engine,
         content: &Content,
@@ -106,167 +125,146 @@ impl<'a> Robot<'a> {
         model: &'a RobotModel,
         hold: InventoryId,
     ) -> Result<Self, FlightError> {
-        let duration = model
-            .trip_minutes
-            .checked_mul(60)
-            .and_then(SimDuration::from_secs);
-        let duration = duration.ok_or(FlightError::Unreachable)?;
         let mut sites = Vec::new();
         for body in &system.bodies {
             for (material, mass) in &body.deposits {
                 let resource = cargo::material_id(content, material)?;
                 let stock = cargo::amount(content, resource, *mass)?;
                 let load = cargo::amount(content, resource, model.load)?;
-                let stores = engine.stores_mut();
-                let inventory = stores.add_inventory().map_err(CargoError::from)?;
-                stores
-                    .open(inventory, resource, stock, stock)
-                    .map_err(CargoError::from)?;
-                let recipe = Recipe {
-                    inputs: vec![(resource, load)],
-                    outputs: vec![(resource, load)],
-                    duration,
-                    // La batterie se compte en trajets, pas en énergie.
-                    power: Power::from_watts(0).ok_or(FlightError::Unreachable)?,
-                };
-                let machine = engine.add_machine(recipe, inventory, hold);
-                engine.set_cycles(machine, Some(0))?;
+                let inventory = open(engine.stores_mut(), resource, stock)?;
                 sites.push(Site {
                     body: body.key.clone(),
                     material: material.clone(),
                     inventory,
                     resource,
                     unit_mg: mass.milligrams() / stock,
-                    machine,
+                    recipe: Recipe {
+                        inputs: vec![(resource, load)],
+                        outputs: vec![(resource, load)],
+                        duration: model.trip,
+                        power: model.trip_power,
+                    },
                 });
             }
         }
+        let part = cargo::material_id(content, cargo::SPARE_PARTS)?;
+        let parts = open(
+            engine.stores_mut(),
+            part,
+            cargo::amount(content, part, model.parts)?,
+        )?;
+        let service = upkeep(content, part, model.service)?;
+        // Le premier ordre du joueur donnera au robot son gisement.
+        let machine = engine.add_machine(service.clone(), parts, hold);
+        engine.set_cycles(machine, Some(0))?;
+        engine.set_maintenance(
+            machine,
+            Some(Maintenance {
+                limit: model.trips_before_failure,
+                wear: 0,
+                recipe: service,
+                repair: Some(upkeep(content, part, model.repair)?),
+                from: parts,
+                to: parts,
+            }),
+        )?;
+        let battery = engine.add_battery(Battery {
+            capacity: model.battery,
+            charge: model.battery,
+            recharge: Power::default(),
+        });
+        engine.set_battery(machine, Some(battery))?;
         Ok(Self {
             model,
             sites,
-            task: Task::Idle,
-            charge: model.battery_trips,
-            wear: 0,
+            machine,
+            battery,
+            trip_energy: model.trip_power.during(model.trip),
+            hold,
+            parts,
+            part,
+            site: None,
+            charging: None,
             ordered: SimTime(0),
             recalled: false,
-            stopping: false,
+            told: false,
             service_at: None,
         })
     }
 
+    /// Occupation à cet instant.
     #[must_use]
-    pub fn task(&self) -> Task {
-        self.task
+    pub fn task(&self, engine: &Engine) -> Task {
+        match engine.machine(self.machine) {
+            Some(Status::Running { .. }) => Task::Mining,
+            Some(Status::Maintenance { until, .. }) => Task::Servicing(until),
+            _ if self.is_broken(engine) => Task::Broken,
+            _ => match self.charging {
+                Some(until) => Task::Charging(until),
+                None if self.site.is_some() => Task::Mining,
+                None => Task::Idle,
+            },
+        }
     }
 
     /// Gisement où le robot travaille, ou retournera après sa charge ou son entretien.
     #[must_use]
     pub fn site(&self) -> Option<&Site> {
-        let (Task::Mining(index) | Task::Charging(_, Some(index)) | Task::Servicing(_, Some(index))) =
-            self.task
-        else {
-            return None;
-        };
-        self.sites.get(index)
+        self.sites.get(self.site?)
     }
 
-    /// Trajets que permet encore la batterie.
+    fn trips(&self, mut energy: Energy) -> u64 {
+        let mut trips = 0;
+        while trips < MOST_TRIPS
+            && let Some(left) = energy.checked_sub(self.trip_energy)
+        {
+            energy = left;
+            trips += 1;
+        }
+        trips
+    }
+
+    /// Trajets que permet encore la batterie, sans compter celui en cours.
     #[must_use]
-    pub fn charge(&self) -> u64 {
-        self.charge
+    pub fn charge(&self, engine: &Engine) -> u64 {
+        engine
+            .battery(self.battery)
+            .map_or(0, |battery| self.trips(battery.free()))
+    }
+
+    /// Trajets que permet la batterie pleine.
+    #[must_use]
+    pub fn full_charge(&self) -> u64 {
+        self.trips(self.model.battery)
     }
 
     /// Trajets faits depuis le dernier entretien.
     #[must_use]
-    pub fn wear(&self) -> u64 {
-        self.wear
+    pub fn wear(&self, engine: &Engine) -> u64 {
+        engine.wear(self.machine).map_or(0, |wear| wear.cycles)
     }
 
     #[must_use]
-    pub fn is_broken(&self) -> bool {
-        self.wear >= self.model.trips_before_failure
+    pub fn is_broken(&self, engine: &Engine) -> bool {
+        self.wear(engine) >= self.model.trips_before_failure.get()
+    }
+
+    /// Pièces de rechange à bord, en kilogrammes.
+    #[must_use]
+    pub fn parts_kg(&self, stores: &Stores) -> u64 {
+        // Une unité de pièces pèse la masse de la réserve divisée par sa capacité.
+        stores.balance(self.parts, self.part).map_or(0, |stock| {
+            kilograms(self.model.parts) * stock.total / stock.capacity.max(1)
+        })
     }
 
     /// Début et fin du trajet en cours.
     #[must_use]
     pub fn trip(&self, engine: &Engine) -> Option<(SimTime, SimTime)> {
-        let Task::Mining(index) = self.task else {
-            return None;
-        };
-        match engine.machine(self.sites.get(index)?.machine)? {
+        match engine.machine(self.machine)? {
             Status::Running { since, until } => Some((since, until)),
             _ => None,
         }
-    }
-
-    /// Prochaine date, après `now`, où le robot change d'état.
-    pub(crate) fn next_date(&self, engine: &Engine) -> Option<SimTime> {
-        let now = engine.now();
-        let change = match self.task {
-            Task::Idle => None,
-            Task::Mining(_) if self.ordered > now => Some(self.ordered),
-            Task::Mining(_) => self.trip(engine).map(|(_, until)| until),
-            Task::Charging(until, _) | Task::Servicing(until, _) => Some(until),
-        };
-        [change, self.service_at]
-            .into_iter()
-            .flatten()
-            .filter(|date| *date > now)
-            .min()
-    }
-
-    /// Envoie le robot, ou le fait partir après sa charge.
-    pub(crate) fn send(&mut self, site: usize, now: SimTime) -> Result<Option<Order>, FlightError> {
-        if self.is_broken() && !matches!(self.task, Task::Servicing(..)) {
-            return Err(FlightError::RobotBroken);
-        }
-        match &mut self.task {
-            Task::Mining(_) => Err(FlightError::RobotOut),
-            Task::Charging(_, next) | Task::Servicing(_, next) => {
-                *next = Some(site);
-                Ok(None)
-            }
-            Task::Idle => Ok(Some(self.leave(site, now))),
-        }
-    }
-
-    fn leave(&mut self, site: usize, now: SimTime) -> Order {
-        self.task = Task::Mining(site);
-        self.recalled = false;
-        self.stopping = false;
-        self.ordered = SimTime(now.0.saturating_add(1));
-        let trips = self.charge.min(self.model.trips_before_failure - self.wear);
-        (self.sites[site].machine, trips)
-    }
-
-    /// Fait rentrer le robot à la fin de son trajet.
-    pub(crate) fn recall(&mut self, now: SimTime) -> Option<Order> {
-        match &mut self.task {
-            Task::Mining(_) => {
-                self.recalled = true;
-                self.stop(now)
-            }
-            Task::Charging(_, next) | Task::Servicing(_, next) => {
-                *next = None;
-                None
-            }
-            Task::Idle => None,
-        }
-    }
-
-    /// Le trajet en cours se termine toujours.
-    fn stop(&mut self, now: SimTime) -> Option<Order> {
-        let Task::Mining(index) = self.task else {
-            return None;
-        };
-        self.stopping = true;
-        self.ordered = SimTime(now.0.saturating_add(1));
-        Some((self.sites[index].machine, 0))
-    }
-
-    /// Programme un entretien. Le robot finit d'abord son trajet ou sa charge.
-    pub(crate) fn plan_service(&mut self, date: SimTime) {
-        self.service_at = Some(date);
     }
 
     /// Date de l'entretien programmé.
@@ -275,86 +273,203 @@ impl<'a> Robot<'a> {
         self.service_at
     }
 
-    /// Met le robot à jour quand le moteur vient d'atteindre une date. `trips` : trajets finis à cette date.
-    pub(crate) fn update(&mut self, engine: &Engine, trips: u64, news: &mut Vec<RobotNews>) -> Option<Order> {
+    /// Prochaine date, après la date actuelle, où le robot change d'état.
+    pub(crate) fn next_date(&self, engine: &Engine) -> Option<SimTime> {
         let now = engine.now();
-        self.charge = self.charge.saturating_sub(trips);
-        self.wear += trips;
-        let service_due = self.service_at.is_some_and(|date| date <= now);
-        match self.task {
-            Task::Mining(index) => {
-                // L'ordre de départ ou d'arrêt n'est pas encore arrivé à la machine.
-                if self.ordered > now {
-                    return None;
-                }
-                match engine.machine(self.sites[index].machine) {
-                    Some(Status::Blocked(cause)) => {
-                        news.push(match cause {
-                            Blocked::Stores(Refusal::NotEnoughStock { .. }) => RobotNews::Exhausted,
-                            _ => RobotNews::HoldFull,
-                        });
-                        let order = self.stop(now);
-                        self.come_aboard(None, now, news);
-                        order
-                    }
-                    Some(Status::Running { .. }) if service_due && !self.stopping => self.stop(now),
-                    Some(Status::Running { .. }) => None,
-                    _ => {
-                        let next = (!self.recalled).then_some(index);
-                        if self.recalled {
-                            news.push(RobotNews::Back);
-                        }
-                        self.come_aboard(next, now, news)
-                    }
-                }
-            }
-            Task::Charging(until, next) if until <= now => {
-                self.charge = self.model.battery_trips;
-                self.come_aboard(next, now, news)
-            }
-            Task::Servicing(until, next) if until <= now => {
-                self.wear = 0;
-                news.push(RobotNews::Serviced);
-                self.come_aboard(next, now, news)
-            }
-            Task::Idle if service_due => self.come_aboard(None, now, news),
+        let change = match engine.machine(self.machine) {
+            Some(Status::Running { until, .. } | Status::Maintenance { until, .. }) => Some(until),
             _ => None,
-        }
+        };
+        [change, self.charging, self.service_at, Some(self.ordered)]
+            .into_iter()
+            .flatten()
+            .filter(|date| *date > now)
+            .min()
     }
 
-    /// Choisit la suite à bord : entretien, charge, puis retour au gisement `next`.
-    fn come_aboard(&mut self, next: Option<usize>, now: SimTime, news: &mut Vec<RobotNews>) -> Option<Order> {
+    /// Envoie le robot à un gisement. En charge ou en entretien, il partira ensuite.
+    pub(crate) fn send(&mut self, site: usize, engine: &Engine) -> Result<Vec<Command>, FlightError> {
+        match self.task(engine) {
+            Task::Mining => return Err(FlightError::RobotOut),
+            Task::Broken => return Err(FlightError::RobotBroken),
+            Task::Idle | Task::Charging(_) | Task::Servicing(_) => {}
+        }
+        self.possible(site, engine.stores())
+            .map_err(|cause| match cause {
+                Refusal::NotEnoughStock { .. } => FlightError::NoDeposit,
+                cause => CargoError::from(cause).into(),
+            })?;
+        self.site = Some(site);
         self.recalled = false;
-        let missing = self.model.battery_trips - self.charge;
+        let Site {
+            recipe, inventory, ..
+        } = &self.sites[site];
+        let mut orders = vec![Command::SetRecipe {
+            machine: self.machine,
+            recipe: recipe.clone(),
+            from: *inventory,
+            to: self.hold,
+        }];
+        orders.extend(self.next_orders(engine, &mut Vec::new()));
+        self.ordered = after(engine.now());
+        Ok(orders)
+    }
+
+    /// Un trajet de plus est-il possible : assez de minerai, et assez de place en soute ?
+    fn possible(&self, site: usize, stores: &Stores) -> Result<(), Refusal> {
+        let Site {
+            recipe, inventory, ..
+        } = &self.sites[site];
+        let lines = |inventory, parts: &[(ResourceId, u64)]| -> Vec<Line> {
+            let line = |(resource, amount): &(ResourceId, u64)| Line::new(inventory, *resource, *amount);
+            parts.iter().map(line).collect()
+        };
+        stores.check(
+            &lines(*inventory, &recipe.inputs),
+            &lines(self.hold, &recipe.outputs),
+        )
+    }
+
+    /// Fait rentrer le robot à la fin de son trajet. À bord, il y reste.
+    pub(crate) fn recall(&mut self, engine: &Engine) -> Vec<Command> {
+        if self.site.take().is_none() {
+            return Vec::new();
+        }
+        self.recalled = self.trip(engine).is_some() || self.ordered > engine.now();
+        self.cycles(0, engine)
+    }
+
+    fn cycles(&mut self, trips: u64, engine: &Engine) -> Vec<Command> {
+        self.ordered = after(engine.now());
+        vec![Command::SetCycles {
+            machine: self.machine,
+            cycles: Some(trips),
+        }]
+    }
+
+    /// Programme un entretien, ou la réparation d'un robot en panne.
+    pub(crate) fn plan_service(&mut self, date: SimTime, engine: &Engine) -> Result<(), FlightError> {
+        let upkeep = if self.is_broken(engine) {
+            self.model.repair
+        } else {
+            self.model.service
+        };
+        let needed_kg = kilograms(upkeep.parts);
+        if self.parts_kg(engine.stores()) < needed_kg {
+            return Err(FlightError::NoParts { needed_kg });
+        }
+        self.service_at = Some(date);
+        Ok(())
+    }
+
+    /// Met le robot à jour quand le moteur vient d'atteindre une date, d'après ce que le moteur a signalé.
+    pub(crate) fn update(
+        &mut self,
+        engine: &Engine,
+        events: &[Event],
+        news: &mut Vec<RobotNews>,
+    ) -> Vec<Command> {
+        let now = engine.now();
+        let mut orders = Vec::new();
+        for event in events {
+            match event {
+                Event::MaintenanceFinished(_) => news.push(RobotNews::Serviced),
+                Event::Blocked(_, Blocked::Stores(Refusal::NotEnoughStock { needed, .. }))
+                    if needed.inventory == self.parts =>
+                {
+                    news.push(RobotNews::NoParts);
+                }
+                Event::Blocked(_, Blocked::Stores(cause)) if self.site.is_some() => {
+                    news.push(finished(cause));
+                    self.site = None;
+                    orders.extend(self.cycles(0, engine));
+                }
+                _ => {}
+            }
+        }
         if self.service_at.is_some_and(|date| date <= now) {
             self.service_at = None;
-            let minutes = if self.is_broken() {
-                self.model.repair_minutes
-            } else {
-                self.model.service_minutes
-            };
-            self.task = Task::Servicing(after(now, minutes), next);
-            return None;
+            self.ordered = after(now);
+            orders.push(Command::Maintain(self.machine));
         }
-        if self.is_broken() {
-            if matches!(self.task, Task::Mining(_)) {
-                news.push(RobotNews::Broken);
-            }
-            self.task = Task::Idle;
-            return None;
+        let broken = self.is_broken(engine);
+        if broken && !self.told {
+            news.push(RobotNews::Broken);
         }
-        // En mission, le robot vide sa batterie avant de la recharger.
-        if missing > 0 && (next.is_none() || self.charge == 0) {
-            let minutes = (self.model.charge_minutes * missing).div_ceil(self.model.battery_trips);
-            self.task = Task::Charging(after(now, minutes), next);
-            return None;
+        self.told = broken;
+        if self.ordered <= now {
+            orders.extend(self.next_orders(engine, news));
         }
-        match next {
-            Some(site) => Some(self.leave(site, now)),
-            None => {
-                self.task = Task::Idle;
-                None
-            }
-        }
+        orders
     }
+
+    /// Choisit la suite quand le robot a fini ses trajets : partir, se charger ou rester à bord.
+    fn next_orders(&mut self, engine: &Engine, news: &mut Vec<RobotNews>) -> Vec<Command> {
+        let now = engine.now();
+        if engine.machine(self.machine) != Some(Status::Done) {
+            return Vec::new();
+        }
+        if self.recalled {
+            self.recalled = false;
+            news.push(RobotNews::Back);
+        }
+        // Savoir que la mission est finie avant une longue charge, et non après.
+        if let Some(Err(cause)) = self.site.map(|site| self.possible(site, engine.stores())) {
+            news.push(finished(&cause));
+            self.site = None;
+        }
+        let plug = |power| Command::SetRecharge(self.battery, power);
+        let mut orders = Vec::new();
+        match self.charging {
+            Some(until) if until > now => return orders,
+            Some(_) => {
+                self.charging = None;
+                orders.push(plug(Power::default()));
+            }
+            None => {}
+        }
+        let Some(battery) = engine.battery(self.battery) else {
+            return orders;
+        };
+        // En mission, le robot vide sa batterie avant de la recharger.
+        let trips = self.trips(battery.free());
+        if self.site.is_some() && trips > 0 {
+            orders.extend(self.cycles(trips, engine));
+            return orders;
+        }
+        let missing = battery.capacity.checked_sub(battery.charge);
+        let missing = missing.filter(|missing| *missing > Energy::default());
+        if let Some(wait) = missing.and_then(|missing| self.model.charge_power.time_for(missing)) {
+            // La charge commence quand le moteur reçoit l'ordre.
+            let start = after(now);
+            self.ordered = start;
+            self.charging = start.checked_add(wait);
+            orders.push(plug(self.model.charge_power));
+        }
+        orders
+    }
+}
+
+/// Pourquoi le robot a fini sa mission.
+fn finished(cause: &Refusal) -> RobotNews {
+    match cause {
+        Refusal::NotEnoughStock { .. } => RobotNews::Exhausted,
+        _ => RobotNews::HoldFull,
+    }
+}
+
+/// Première date où le moteur accepte une commande.
+fn after(now: SimTime) -> SimTime {
+    SimTime(now.0.saturating_add(1))
+}
+
+fn kilograms(mass: Mass) -> u64 {
+    mass.milligrams() / 1_000_000
+}
+
+/// Crée un stock plein d'une seule ressource.
+fn open(stores: &mut Stores, resource: ResourceId, amount: u64) -> Result<InventoryId, CargoError> {
+    let inventory = stores.add_inventory()?;
+    stores.open(inventory, resource, amount, amount)?;
+    Ok(inventory)
 }

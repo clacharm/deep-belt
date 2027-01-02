@@ -253,18 +253,21 @@ impl Session {
         let loaded = game.hold().loaded_kg(game.stores());
         let full = game.hold().capacity_kg(game.stores());
         let left = |until| view::clock(seconds(until) - seconds(game.now()));
-        let task = match robot.task() {
-            _ if robot.is_broken() && robot.service_date().is_none() && robot.task() == Task::Idle => {
-                self.say("robot.broken", &[])
-            }
+        let task = match robot.task(game.engine()) {
+            Task::Broken => self.say("robot.broken", &[]),
             Task::Idle => self.say("client.robot_idle", &[]),
-            Task::Mining(_) => {
+            Task::Mining => {
                 let material = robot.site().map_or("", |site| &site.material);
-                let name = self.say(material, &[]);
-                self.say("client.robot_mining", &[("material", &name)])
+                // Rappelé, le robot finit son trajet sans autre mission.
+                if material.is_empty() {
+                    self.say("client.robot_returning", &[])
+                } else {
+                    let name = self.say(material, &[]);
+                    self.say("client.robot_mining", &[("material", &name)])
+                }
             }
-            Task::Charging(until, _) => self.say("client.robot_charging", &[("time", &left(until))]),
-            Task::Servicing(until, _) => self.say("client.robot_servicing", &[("time", &left(until))]),
+            Task::Charging(until) => self.say("client.robot_charging", &[("time", &left(until))]),
+            Task::Servicing(until) => self.say("client.robot_servicing", &[("time", &left(until))]),
         };
         let mut lines = vec![
             self.say("client.hold", &[("loaded", &loaded), ("full", &full)]),
@@ -272,10 +275,11 @@ impl Session {
                 "client.robot",
                 &[
                     ("task", &task),
-                    ("charge", &robot.charge()),
-                    ("battery", &robot.model.battery_trips),
-                    ("wear", &robot.wear()),
+                    ("charge", &robot.charge(game.engine())),
+                    ("battery", &robot.full_charge()),
+                    ("wear", &robot.wear(game.engine())),
                     ("limit", &robot.model.trips_before_failure),
+                    ("parts", &robot.parts_kg(game.stores())),
                 ],
             ),
         ];
@@ -298,9 +302,13 @@ impl Session {
     }
 
     fn refuel(&mut self) {
-        match self.game.refuel() {
-            Ok(added) => {
-                let text = self.say("client.refuelled", &[("added", &added)]);
+        let added = self
+            .game
+            .refuel()
+            .and_then(|added| Ok((added, self.game.restock_parts()?)));
+        match added {
+            Ok((added, parts)) => {
+                let text = self.say("client.refuelled", &[("added", &added), ("parts", &parts)]);
                 self.announce(text);
             }
             Err(error) => self.refuse(&error),
@@ -619,9 +627,13 @@ fn orders(
         }
         if letter("e", "E") {
             let now = session.game.now();
-            session.game.service_robot(now);
-            let text = session.say("client.service", &[]);
-            session.announce(text);
+            match session.game.service_robot(now) {
+                Ok(()) => {
+                    let text = session.say("client.service", &[]);
+                    session.announce(text);
+                }
+                Err(error) => session.refuse(&error),
+            }
         }
     }
     if letter("r", "R") {

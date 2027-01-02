@@ -1,14 +1,20 @@
 # Robot minier d'occasion : lent, et vite usé. Valeurs d'essai provisoires.
 schema_version = 1
 id = "space:worn_robot"
-mass_kg = 1_500
-# Minerai rapporté à chaque trajet, et durée d'un aller-retour, extraction comprise.
+# Masse sans ses pièces de rechange.
+mass_kg = 1_300
+# Minerai rapporté à chaque trajet, durée d'un aller-retour, extraction comprise, et puissance utilisée.
 load_kg = 500
 trip_minutes = 30
-# Trajets possibles avec une batterie pleine, et durée d'une recharge complète à bord.
-battery_trips = 8
-charge_minutes = 120
-# Trajets avant la panne. Un entretien fait à temps est plus court que la réparation.
+trip_w = 2_000
+# Énergie de la batterie pleine, ici huit trajets, et puissance de la recharge à bord.
+battery_wh = 8_000
+charge_w = 4_000
+# Trajets avant la panne. Un entretien fait à temps est plus court que la réparation, et use moins de pièces.
 trips_before_failure = 30
 service_minutes = 120
+service_parts_kg = 20
 repair_minutes = 480
+repair_parts_kg = 80
+# Pièces de rechange à bord quand la réserve est pleine.
+parts_kg = 200

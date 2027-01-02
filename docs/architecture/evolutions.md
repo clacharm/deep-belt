@@ -40,6 +40,8 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 
 **Impact et recette.** Un refroidissement radiatif spatial et un échange avec l’eau doivent utiliser le même bilan énergétique. Tester la perte d’une aile au milieu d’un cycle. La puissance économisée après arrêt ne doit jamais être débitée rétroactivement.
 
+**État au 02/01/2027**, révision `f3ec5ad8`. Batteries, usure, entretien et changement de recette couvrent le besoin du robot minier : `tests/robot.rs`. Restent ouverts la chaleur et le partage de la puissance du réacteur entre machines et recharges.
+
 ## A5 · Commerce, entreprises et transport
 
 **Besoin.** Le dernier acheteur ne possède que six tonnes de capacité. Le règlement doit respecter les finances du quai, la propriété et le contrat du transporteur.

@@ -25,3 +25,8 @@ initial_kg = 5_000
 material = "space:propellant"
 capacity_kg = 50_000
 initial_kg = 50_000
+
+[[dock]]
+material = "space:spare_parts"
+capacity_kg = 2_000
+initial_kg = 2_000

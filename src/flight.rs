@@ -49,6 +49,9 @@ pub enum FlightError {
     /// Le robot demande une réparation.
     #[error("le robot est en panne")]
     RobotBroken,
+    /// Masse de pièces nécessaire, en kilogrammes.
+    #[error("pièces de rechange insuffisantes : {needed_kg} kg nécessaires")]
+    NoParts { needed_kg: u64 },
     #[error("rien de tel à extraire ici")]
     NoDeposit,
     #[error("refus du moteur : {0:?}")]
@@ -74,6 +77,7 @@ impl FlightError {
             Self::Distance => "flight_error.distance",
             Self::RobotOut => "flight_error.robot_out",
             Self::RobotBroken => "flight_error.robot_broken",
+            Self::NoParts { .. } => "flight_error.no_parts",
             Self::NoDeposit => "flight_error.no_deposit",
             Self::Engine(_) => "flight_error.engine",
             Self::Cargo(_) => "flight_error.cargo",

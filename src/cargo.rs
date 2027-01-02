@@ -15,6 +15,9 @@ use crate::content::{Content, Ship};
 /// Ressource brûlée par les moteurs.
 pub const PROPELLANT: &str = "space:propellant";
 
+/// Ressource usée par l'entretien des robots.
+pub const SPARE_PARTS: &str = "space:spare_parts";
+
 const MILLIGRAMS_PER_KG: u64 = 1_000_000;
 
 /// Refus d'un chargement ou d'un déchargement. Rien n'a changé.

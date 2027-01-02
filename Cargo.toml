@@ -12,7 +12,7 @@ publish = false
 clap = { version = "4", features = ["derive", "string"] }
 thiserror = "2"
 toml = { version = "1", default-features = false, features = ["std", "parse"] }
-simwright = { git = "https://github.com/clacharm/simwright", rev = "59f9d026b394c610ee9fbb26ee8561feb8f20958" }
+simwright = { git = "https://github.com/clacharm/simwright", rev = "f3ec5ad871ae3fbe432995f2483694e73e1667fa" }
 
 [workspace]
 members = ["client"]
