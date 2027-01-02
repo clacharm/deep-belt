@@ -6,7 +6,7 @@ You leave a mining station in a salvage ship bought on credit. On board, the dri
 
 **Deep Belt** is a space simulation game about prospecting, mining and trading in a moving solar system. The name is provisional.
 
-**Status: early prototype.** You can fly between a station and an asteroid in a 3D window. The first mining mission is specified but not written.
+**Status: early prototype.** You can fly between a station and an asteroid in a 3D window, and mine it with a robot. Selling the ore is not written yet.
 
 ## Fly the ship
 
@@ -31,6 +31,9 @@ Press Enter to leave Sillage for the asteroid Lot 7. The camera follows the ship
 | C | Flight computer |
 | O | Orbit the place, or stop and hold position |
 | ← → | Halve or double the distance to the place |
+| M | Send the mining robot, or recall it |
+| G | Choose the ore |
+| E | Service or repair the robot |
 | Mouse drag | Look around |
 | Esc | Quit |
 

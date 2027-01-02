@@ -1,10 +1,13 @@
 //! Système stellaire : étoile, stations et astéroïdes, et leur mouvement.
 
-use simwright::content::{Diagnostic, Problem};
+use simwright::{
+    content::{Catalog, Diagnostic, Problem},
+    units::Mass,
+};
 
 use crate::{
     content::Source,
-    reader::{Reader, key, positive, vector},
+    reader::{Reader, key, kilograms, positive, vector},
 };
 
 /// Position en mètres ou vitesse en m/s.
@@ -80,6 +83,8 @@ pub struct Body {
     pub parking_m: u64,
     /// Paramètre gravitationnel du lieu, en m³/s², d'après sa taille et sa densité.
     pub mu: f64,
+    /// Matériaux à extraire, avec la masse présente au départ.
+    pub deposits: Vec<(String, Mass)>,
     /// État à la date zéro, par rapport à l'étoile.
     pub epoch: State,
 }
@@ -160,7 +165,13 @@ pub(crate) fn propagate(start: State, mu: f64, seconds: f64) -> State {
 }
 
 /// Rend le système et la ligne de son identifiant.
-pub(crate) fn read(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(System, usize)> {
+///
+/// Sans `catalog`, les matériaux ne sont pas contrôlés : leurs propres fichiers sont déjà en erreur.
+pub(crate) fn read(
+    source: &Source,
+    catalog: Option<&Catalog>,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<(System, usize)> {
     let before = errors.len();
     let mut reader = Reader::new(source, errors);
     let table = reader.parse()?;
@@ -178,6 +189,7 @@ pub(crate) fn read(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Sys
         "radius_m",
         "parking_m",
         "density_kg_m3",
+        "deposits",
     ];
     for item in reader.list(&root, "bodies", &allowed) {
         let key = reader.read(&item, "id", "space:name", key);
@@ -196,6 +208,33 @@ pub(crate) fn read(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Sys
         let parking = reader.read(&item, "parking_m", metres, positive);
         let dense = "a positive whole number of kilograms per cubic metre";
         let density = reader.read(&item, "density_kg_m3", dense, positive);
+        let mut deposits: Vec<(String, Mass)> = Vec::new();
+        for deposit in reader.list(&item, "deposits", &["material", "mass_kg"]) {
+            let material = reader.read(&deposit, "material", "space:name", self::key);
+            let some = "a positive whole number of kilograms";
+            let mass = reader.read(&deposit, "mass_kg", some, |value| {
+                kilograms(value).filter(|mass| mass.milligrams() > 0)
+            });
+            let (Some((material, line)), Some((mass, weight))) = (material, mass) else {
+                continue;
+            };
+            if let Some(catalog) = catalog {
+                let Some(resource) = catalog.resource_id(&material).and_then(|id| catalog.resource(id))
+                else {
+                    reader.report(line, &deposit.at("material"), Problem::UnknownResource(material));
+                    continue;
+                };
+                if resource.amount_of(mass).is_none() {
+                    let problem = Problem::Expected("a multiple of the stock unit of the material");
+                    reader.report(weight, &deposit.at("mass_kg"), problem);
+                }
+            }
+            if deposits.iter().any(|(known, _)| *known == material) {
+                let problem = Problem::Expected("each material once");
+                reader.report(line, &deposit.at("material"), problem);
+            }
+            deposits.push((material, mass));
+        }
         let (Some((key, line)), Some((kind, _)), Some((position, _)), Some((velocity, moving))) =
             (key, kind, position, velocity)
         else {
@@ -228,6 +267,7 @@ pub(crate) fn read(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Sys
             kind,
             radius_m,
             parking_m,
+            deposits,
             mu: GRAVITATION * density as f64 * std::f64::consts::PI * 4.0 / 3.0 * (radius_m as f64).powi(3),
             epoch,
         });

@@ -19,6 +19,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 - Flight plans in three phases: acceleration, coasting with the engine off, braking. Propellant is counted, and a flight without enough of it is refused.
 - Automatic flight plans for the shortest flight, the least propellant, the lowest cost or the gentlest acceleration: `deep-belt fly space:lot_7 --goal propellant --within 24`.
 - Engine, tank and crew couches are separate pieces of equipment, each in its own content file.
+- First mining robot: it brings ore to the hold trip after trip, recharges on board, wears out and needs service. `deep-belt fly space:lot_7 --mine space:iron_ore` fills the hold. Robots are described in `content/robots/`, and places list their deposits.
 - Refuelling at the dock.
 - Autopilot near a place: hold position against its gravity, orbit with the engine off, or move to another distance. `deep-belt fly space:lot_7 --orbit` flies one full turn. Places now have a density.
 - 3D window, made with Bevy in the separate package `client/`: outside view, cockpit and flight computer.

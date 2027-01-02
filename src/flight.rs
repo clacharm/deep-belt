@@ -43,6 +43,14 @@ pub enum FlightError {
     /// Trop près du sol, ou trop loin pour que le lieu retienne le vaisseau.
     #[error("distance impossible autour de ce lieu")]
     Distance,
+    /// Le robot est au travail : le rappeler d'abord.
+    #[error("le robot est dehors")]
+    RobotOut,
+    /// Le robot demande une réparation.
+    #[error("le robot est en panne")]
+    RobotBroken,
+    #[error("rien de tel à extraire ici")]
+    NoDeposit,
     #[error("refus du moteur : {0:?}")]
     Engine(engine::Error),
     #[error(transparent)]
@@ -64,6 +72,9 @@ impl FlightError {
             Self::NotDocked => "flight_error.not_docked",
             Self::InFlight => "flight_error.in_flight",
             Self::Distance => "flight_error.distance",
+            Self::RobotOut => "flight_error.robot_out",
+            Self::RobotBroken => "flight_error.robot_broken",
+            Self::NoDeposit => "flight_error.no_deposit",
             Self::Engine(_) => "flight_error.engine",
             Self::Cargo(_) => "flight_error.cargo",
         }

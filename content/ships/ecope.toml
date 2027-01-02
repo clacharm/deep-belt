@@ -4,7 +4,8 @@ id = "space:ecope"
 # Masse totale de la cargaison, tous matériaux confondus.
 cargo_capacity_kg = 20_000
 # Valeur d'essai provisoire : masse à vide, sans les équipements ci-dessous.
-dry_mass_kg = 24_000
+dry_mass_kg = 22_500
 engine = "space:worn_engine"
 tank = "space:small_tank"
 couch = "space:plain_seats"
+robot = "space:worn_robot"

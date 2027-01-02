@@ -11,7 +11,7 @@ use simwright::{
 };
 
 use crate::{
-    equipment::{self, Couch, Engine, Tank},
+    equipment::{self, Couch, Engine, RobotModel, Tank},
     reader::{Reader, key, kilograms},
     scenario::{self, Scenario},
     system::{self, System},
@@ -31,6 +31,7 @@ pub struct Sources {
     pub engines: Vec<Source>,
     pub tanks: Vec<Source>,
     pub couches: Vec<Source>,
+    pub robots: Vec<Source>,
     pub ships: Vec<Source>,
     pub systems: Vec<Source>,
     pub scenarios: Vec<Source>,
@@ -47,6 +48,7 @@ impl Sources {
             engines: read_directory(root, "engines")?,
             tanks: read_directory(root, "tanks")?,
             couches: read_directory(root, "couches")?,
+            robots: read_directory(root, "robots")?,
             ships: read_directory(root, "ships")?,
             systems: read_directory(root, "systems")?,
             scenarios: read_directory(root, "scenarios")?,
@@ -93,6 +95,7 @@ pub struct Ship {
     pub engine: String,
     pub tank: String,
     pub couch: String,
+    pub robot: String,
 }
 
 /// Contenus validés.
@@ -102,6 +105,7 @@ pub struct Content {
     engines: BTreeMap<String, Engine>,
     tanks: BTreeMap<String, Tank>,
     couches: BTreeMap<String, Couch>,
+    robots: BTreeMap<String, RobotModel>,
     ships: BTreeMap<String, Ship>,
     systems: BTreeMap<String, System>,
     scenarios: BTreeMap<String, Scenario>,
@@ -130,6 +134,9 @@ impl Content {
         let couches = collect(&sources.couches, &mut errors, equipment::read_couch, |couch| {
             &couch.key
         });
+        let robots = collect(&sources.robots, &mut errors, equipment::read_robot, |robot| {
+            &robot.key
+        });
         // Un équipement en erreur ne rend pas faux le vaisseau qui le cite.
         let valid = errors.is_empty();
         let known = |kind: &str, key: &str| {
@@ -137,7 +144,8 @@ impl Content {
                 || match kind {
                     "engine" => engines.contains_key(key),
                     "tank" => tanks.contains_key(key),
-                    _ => couches.contains_key(key),
+                    "couch" => couches.contains_key(key),
+                    _ => robots.contains_key(key),
                 }
         };
         let ships = collect(
@@ -146,13 +154,19 @@ impl Content {
             |source, errors| read_ship(source, &known, errors),
             |ship| &ship.key,
         );
-        let systems = collect(&sources.systems, &mut errors, system::read, |system| &system.key);
+        let systems = collect(
+            &sources.systems,
+            &mut errors,
+            |source, errors| system::read(source, catalog.as_ref(), errors),
+            |system| &system.key,
+        );
         // Les références d'un scénario se contrôlent seulement quand tout le reste est valide.
         let mut content = catalog.filter(|_| errors.is_empty()).map(|catalog| Self {
             catalog,
             engines,
             tanks,
             couches,
+            robots,
             ships,
             systems,
             scenarios: BTreeMap::new(),
@@ -205,12 +219,18 @@ impl Content {
         self.couches.get(key)
     }
 
+    #[must_use]
+    pub fn robot(&self, key: &str) -> Option<&RobotModel> {
+        self.robots.get(key)
+    }
+
     /// Noms des équipements, dans l'ordre des sortes puis des identifiants.
     pub fn equipment(&self) -> impl Iterator<Item = &String> {
         self.engines
             .keys()
             .chain(self.tanks.keys())
             .chain(self.couches.keys())
+            .chain(self.robots.keys())
     }
 
     #[must_use]
@@ -278,6 +298,7 @@ fn read_ship(
             "engine",
             "tank",
             "couch",
+            "robot",
         ],
     );
     let id = reader.read(&root, "id", "space:name", key);
@@ -296,6 +317,7 @@ fn read_ship(
     let engine = part("engine", "the id of an engine");
     let tank = part("tank", "the id of a tank");
     let couch = part("couch", "the id of a couch");
+    let robot = part("robot", "the id of a robot");
     if errors.len() > before {
         return None;
     }
@@ -307,6 +329,7 @@ fn read_ship(
         engine: engine?.0,
         tank: tank?.0,
         couch: couch?.0,
+        robot: robot?.0,
     };
     Some((ship, line))
 }

@@ -10,7 +10,7 @@ use deep_belt::{
 use simwright::units::Mass;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/content");
-const SHIP: &str = "schema_version = 1\nid = \"space:ecope\"\ncargo_capacity_kg = 20000\ndry_mass_kg = 24000\nengine = \"space:worn_engine\"\ntank = \"space:small_tank\"\ncouch = \"space:plain_seats\"\n";
+const SHIP: &str = "schema_version = 1\nid = \"space:ecope\"\ncargo_capacity_kg = 20000\ndry_mass_kg = 24000\nengine = \"space:worn_engine\"\ntank = \"space:small_tank\"\ncouch = \"space:plain_seats\"\nrobot = \"space:worn_robot\"\n";
 
 fn source(name: &str, text: &str) -> Source {
     Source {
@@ -24,6 +24,8 @@ fn errors(materials: &[(&str, &str)], ships: &[(&str, &str)]) -> Vec<String> {
     let sources = Sources {
         materials: all(materials),
         ships: all(ships),
+        // Ils citent des matériaux que `materials` ne contient pas.
+        systems: Vec::new(),
         scenarios: Vec::new(),
         ..Sources::read(Path::new(ROOT)).unwrap()
     };
@@ -92,6 +94,7 @@ fn ship_errors_give_their_place() {
             SHIP.replace("space:plain_seats", "space:ghost"),
             "s.toml:7: couch",
         ),
+        (SHIP.replace("space:worn_robot", "space:ghost"), "s.toml:8: robot"),
         (
             SHIP.replace("version = 1", "version = 2"),
             "s.toml:1: schema_version",
@@ -102,7 +105,7 @@ fn ship_errors_give_their_place() {
         let found = errors(&[], &[("s.toml", &text)]);
         assert!(found[0].starts_with(expected), "{expected} / {found:?}");
     }
-    assert_eq!(errors(&[], &[("s.toml", "")]).len(), 7);
+    assert_eq!(errors(&[], &[("s.toml", "")]).len(), 8);
 }
 
 #[test]
@@ -132,6 +135,7 @@ fn hold_changes_without_recompiling() {
         "engines/worn.toml",
         "tanks/small.toml",
         "couches/seats.toml",
+        "robots/worn.toml",
     ] {
         fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
         fs::copy(Path::new(ROOT).join(file), root.join(file)).unwrap();

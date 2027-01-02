@@ -10,6 +10,7 @@ use deep_belt::{
     flight::{FlightError, Goal},
     game::{self, Fact, Game},
     navigation::transfer,
+    robot::RobotNews,
     system::norm,
     texts,
 };
@@ -47,6 +48,8 @@ enum Action {
         within: f64,
         #[arg(long)]
         orbit: bool,
+        #[arg(long, value_name = "ID")]
+        mine: Option<String>,
         #[arg(long, value_name = "ID", default_value = "space:first_trip")]
         scenario: String,
         #[arg(long, value_name = "DIR", default_value = "content")]
@@ -120,6 +123,7 @@ fn fly(
     scenario: &str,
     target: &str,
     (aim, within, orbit): (Aim, f64, bool),
+    mine: Option<&str>,
     texts: &Translations,
     language: &str,
 ) -> Result<(), FlightError> {
@@ -181,6 +185,7 @@ fn fly(
                 "fly.arrived",
                 &[("hours", &date), ("place", &name(place))],
             ),
+            Fact::Robot(news) => name(news.key()),
             Fact::Orbiting(place) => texts.text(
                 language,
                 "fly.orbiting",
@@ -213,6 +218,50 @@ fn fly(
             )
         );
     }
+    mine.map_or(Ok(()), |material| mining(&mut game, material, texts, language))
+}
+
+/// Remplit la soute avec un matériau. Un robot en panne est réparé aussitôt.
+fn mining(
+    game: &mut Game<'_>,
+    material: &str,
+    texts: &Translations,
+    language: &str,
+) -> Result<(), FlightError> {
+    let hours = |date: SimTime| format!("{:.2}", game::seconds(date) / 3600.0);
+    let before = game.hold().loaded_kg(game.stores());
+    game.mine(material)?;
+    let mut done = false;
+    while !done {
+        let facts = game.advance_to(SimTime(game.now().0 + 3_600_000_000_000))?;
+        for (date, fact) in facts {
+            let Fact::Robot(news) = fact else { continue };
+            match news {
+                RobotNews::Broken => game.service_robot(game.now()),
+                RobotNews::Serviced => game.mine(material)?,
+                RobotNews::Back | RobotNews::HoldFull | RobotNews::Exhausted => done = true,
+            }
+            let loaded = game.hold().loaded_kg(game.stores());
+            let news = texts.text(language, news.key(), &[]);
+            println!(
+                "{}",
+                texts.text(
+                    language,
+                    "fly.robot",
+                    &[("hours", &hours(date)), ("news", &news), ("loaded", &loaded)]
+                )
+            );
+        }
+    }
+    let loaded = game.hold().loaded_kg(game.stores()) - before;
+    println!(
+        "{}",
+        texts.text(
+            language,
+            "fly.mined",
+            &[("loaded", &loaded), ("left", &game.propellant_kg())]
+        )
+    );
     Ok(())
 }
 
@@ -278,6 +327,7 @@ fn main() -> ExitCode {
             goal,
             within,
             orbit,
+            mine,
             ..
         } = action
         else {
@@ -293,6 +343,7 @@ fn main() -> ExitCode {
             &scenario,
             &target,
             (goal, within, orbit),
+            mine.as_deref(),
             &texts,
             language,
         ) {

@@ -1,4 +1,4 @@
-//! Équipements remplaçables d'un vaisseau : moteur, réservoir et couchettes.
+//! Équipements remplaçables d'un vaisseau : moteur, réservoir, couchettes et robot minier.
 
 use simwright::{content::Diagnostic, units::Mass};
 
@@ -48,6 +48,27 @@ impl Couch {
     pub fn limit(&self) -> f64 {
         self.sustained_milli_g as f64 * STANDARD_GRAVITY / 1000.0
     }
+}
+
+/// Modèle de robot minier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RobotModel {
+    /// Identifiant stable, aussi clé du nom affiché.
+    pub key: String,
+    pub mass: Mass,
+    /// Minerai rapporté à chaque trajet.
+    pub load: Mass,
+    /// Durée d'un aller-retour, extraction comprise.
+    pub trip_minutes: u64,
+    /// Trajets possibles avec une batterie pleine.
+    pub battery_trips: u64,
+    /// Durée d'une recharge complète.
+    pub charge_minutes: u64,
+    /// Trajets possibles entre deux entretiens.
+    pub trips_before_failure: u64,
+    pub service_minutes: u64,
+    /// Durée de la réparation après une panne.
+    pub repair_minutes: u64,
 }
 
 fn some_mass(value: &toml::de::DeValue<'_>) -> Option<Mass> {
@@ -104,4 +125,50 @@ pub(crate) fn read_couch(source: &Source, errors: &mut Vec<Diagnostic>) -> Optio
         sustained_milli_g: sustained?.0,
     };
     Some((couch, line))
+}
+
+pub(crate) fn read_robot(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(RobotModel, usize)> {
+    let mut reader = Reader::new(source, errors);
+    let table = reader.parse()?;
+    let allowed = [
+        "schema_version",
+        "id",
+        "mass_kg",
+        "load_kg",
+        "trip_minutes",
+        "battery_trips",
+        "charge_minutes",
+        "trips_before_failure",
+        "service_minutes",
+        "repair_minutes",
+    ];
+    let root = reader.root(&table, &allowed);
+    let id = reader.read(&root, "id", "space:name", key);
+    let mass = reader.read(&root, "mass_kg", POSITIVE, some_mass);
+    let load = reader.read(&root, "load_kg", POSITIVE, some_mass);
+    // Un million : près de deux ans en minutes, et aucun dépassement dans les calculs de durée.
+    let mut count = |name| {
+        reader.read(&root, name, "a whole number from 1 to 1000000", |value| {
+            positive(value).filter(|number| *number <= 1_000_000)
+        })
+    };
+    let trip = count("trip_minutes");
+    let battery = count("battery_trips");
+    let charge = count("charge_minutes");
+    let failure = count("trips_before_failure");
+    let service = count("service_minutes");
+    let repair = count("repair_minutes");
+    let (key, line) = id?;
+    let robot = RobotModel {
+        key,
+        mass: mass?.0,
+        load: load?.0,
+        trip_minutes: trip?.0,
+        battery_trips: battery?.0,
+        charge_minutes: charge?.0,
+        trips_before_failure: failure?.0,
+        service_minutes: service?.0,
+        repair_minutes: repair?.0,
+    };
+    Some((robot, line))
 }

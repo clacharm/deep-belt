@@ -5,7 +5,7 @@ categorie: application de bureau
 etat: en développement
 niveau: 3
 version: 0.1.0
-prochaine_etape: un premier robot minier, pour remplir la soute au Lot 7.
+prochaine_etape: vendre la cargaison au retour, pour que la boucle soit jouable du début à la fin.
 verifie_le: 2027-01-02
 ---
 
@@ -17,7 +17,7 @@ Quitter une station, extraire du minerai, rentrer et payer la révision du vaiss
 
 ## Où il en est
 
-**Fait** : calcul de vol en ligne de commande, essai du calendrier de vol avec le moteur Simwright, premier catalogue de matériaux, soute dont la capacité se modifie sans recompiler, premier scénario en fichier, vol piloté vers un astéroïde en mouvement, en trois phases et avec le propergol compté, plans automatiques (durée, propergol, coût, confort), pilote automatique près d’un lieu (tenir la position, orbiter, changer de distance), fenêtre 3D avec vue extérieure, cabine et calculateur de vol, spécifications, textes en français et en anglais.
+**Fait** : calcul de vol en ligne de commande, essai du calendrier de vol avec le moteur Simwright, premier catalogue de matériaux, soute dont la capacité se modifie sans recompiler, premier scénario en fichier, vol piloté vers un astéroïde en mouvement, en trois phases et avec le propergol compté, plans automatiques (durée, propergol, coût, confort), pilote automatique près d’un lieu (tenir la position, orbiter, changer de distance), premier robot minier avec batterie, usure et entretien, fenêtre 3D avec vue extérieure, cabine et calculateur de vol, spécifications, textes en français et en anglais.
 
 **Reste à faire** : la première mission jouable, décrite dans [la mission](specs/mission.md).
 
