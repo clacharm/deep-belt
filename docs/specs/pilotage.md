@@ -115,6 +115,17 @@ Autour d’un petit astéroïde, la gravité est très faible. Pour le Lot 7, av
 - Changer de distance garde la même direction. La plus petite distance est celle d’arrêt, la plus grande un tiers du rayon de Hill, où l’étoile commence à perturber l’orbite.
 - « S’éloigner » est un changement de distance. La direction et une réserve de propergol ne se choisissent pas encore.
 
+### Approche choisie à l’ordinateur de bord
+
+Demande de Cédric du 02/01/2027, à faire. Le joueur choisit le mode et la **hauteur au-dessus du sol** : par exemple vol stationnaire à 10 m, ou orbite à 100 m.
+
+- La hauteur se compte entre le sol et le point le plus bas du vaisseau, et non depuis le centre du lieu. L’Écope mesure 40 m de long : à 10 m, son orientation compte.
+- Le relief doit donc appartenir à la simulation. Aujourd’hui, seule la fenêtre le dessine.
+- **Détection d’obstacle** : l’ordinateur compare la trajectoire avec le relief et les corps proches avant de partir. Il refuse, ou propose la hauteur sûre la plus basse. En route, un obstacle nouveau déclenche une alerte, puis un arrêt ou un évitement.
+- Une orbite basse doit passer au-dessus du plus haut relief. Le stationnaire ne regarde que le sol sous le vaisseau.
+- L’ordinateur affiche la consommation : près d’un corps lourd, le stationnaire coûte cher.
+- La qualité du capteur limite la distance de détection. Il s’améliore comme les autres équipements.
+
 Le joueur peut reprendre la main à tout moment. Chaque mode est un ordre de la simulation, identique dans la fenêtre et dans le terminal.
 
 ## Sonder l’espace
@@ -161,17 +172,17 @@ Les modèles vont du robot d’occasion, lent et fragile, au robot spécialisé.
 
 **Choix de la première version :**
 
-- Le vaisseau a un seul robot, décrit dans `content/robots/`. Chaque lieu donne la liste de ce qu’il contient, connue d’avance : l’expertise viendra avec les sondes.
+- Le vaisseau part avec un robot, et sa baie en porte trois. Les modèles sont décrits dans `content/robots/`. Chaque lieu donne la liste de ce qu’il contient, connue d’avance : l’expertise viendra avec les sondes.
 - Le robot rapporte un chargement entier par trajet. Le minerai entre en soute à la fin du trajet.
 - La batterie contient de l’énergie, et chaque trajet en prend autant. Le robot vide sa batterie, se recharge à bord, puis repart seul.
 - La panne arrive à un nombre de trajets connu, chargement livré. L’entretien, fait avant, est plus court que la réparation. Il se demande pour une date : le robot finit d’abord son trajet, et reprend sa mission ensuite.
 - Entretien et réparation usent des pièces de rechange, prises dans la réserve du robot. Elle se remplit à quai.
-- Le vaisseau ne part pas sans son robot. Un trajet commencé se termine toujours.
+- Le vaisseau ne part pas sans ses robots. Un trajet commencé se termine toujours.
 - Batterie, usure et entretien sont tenus par le moteur Simwright : un robot est une de ses machines. La recharge ne consomme encore rien du vaisseau.
 
 ## Flotte, dépôts et raffinage
 
-Demandes de Cédric du 02/01/2027. Rien n’est encore fait.
+Demandes de Cédric du 02/01/2027. **Livré** : plusieurs robots miniers, achetés au quai, qui travaillent en même temps et reçoivent des ordres séparés. Le reste est à faire.
 
 - **Plusieurs robots** : ils extraient en même temps et remplissent la soute plus vite. Des **drones de chargement** portent le minerai pendant que les robots miniers restent au front de taille.
 - **Travail sans le vaisseau** : les robots restent sur un astéroïde et remplissent un dépôt sur place. Le joueur fait le tour de ses astéroïdes, et les drones chargent la soute à chaque passage.
@@ -186,6 +197,23 @@ Règles proposées, à confirmer :
 - Le raffinage prend du temps et de l’énergie et laisse des rejets : la masse sortie, rejets compris, égale la masse entrée.
 - Le risque de vol dépend de la valeur laissée, de la durée et des gardes. Il est tiré d’une graine : rejouée, une partie donne les mêmes vols. Le joueur voit le niveau de risque avant de partir.
 - Robots, drones, gardes et raffineurs s’achètent à quai et sont décrits dans `content/`.
+
+## Système solaire, champs d’astéroïdes et lunes
+
+Demandes de Cédric du 02/01/2027, à faire.
+
+- **Planètes à leur vraie place** : orbites réelles, à partir d’éléments orbitaux publiés, et position calculée pour la date de départ du scénario. Cette date reste à choisir.
+- **Ceinture principale** à sa vraie place, entre Mars et Jupiter. Sillage et ses voisins, à 404 millions de km du Soleil (2,7 ua), y sont déjà.
+- **Champs d’astéroïdes** : des groupes locaux de rochers proches. C’est un choix de jeu : la vraie ceinture est presque vide, avec des distances énormes entre deux corps. Un champ se crée à partir d’une graine, et ses rochers sont des obstacles à détecter.
+- **Autres stations**, avec leurs prix et leurs stocks.
+- **Cérès, Callisto, Phœbé** et d’autres lunes.
+
+Ce que cela demande :
+
+- **Des lunes qui tournent autour d’une planète.** Aujourd’hui, tous les corps tournent autour du Soleil. Cérès, planète naine de la ceinture, n’en a pas besoin : elle peut venir en premier. Callisto tourne autour de Jupiter, et Phœbé autour de Saturne.
+- **De meilleurs moteurs.** Avec L’Écope d’origine, qui atteint environ 3,3 km/s, Jupiter est au mieux à plus de trois ans de vol.
+- **Plus de poussée pour les gros corps.** La gravité au sol de Cérès vaut environ 0,029 g, et L’Écope pousse à 0,013 g : elle peut orbiter autour de Cérès, pas y rester en stationnaire près du sol.
+- Un affichage qui reste lisible de 10 m à un milliard de kilomètres.
 
 ## Améliorations
 
@@ -230,14 +258,17 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 3. **Pilote automatique** : tenir la position et orbiter.
 4. **Extraction** : un premier robot minier, avec les machines du moteur.
 5. **Vente** : vendre la cargaison au retour. La boucle est alors jouable du début à la fin.
-6. **Flotte** : acheter d’autres robots et des drones de chargement.
-7. **Raffinage** : un robot raffineur et la vente de matière raffinée.
-8. **Sites autonomes** : dépôt sur place, robots laissés au travail, alertes et tournée.
-9. **Expertise** : une première sonde et des teneurs incertaines.
-10. **Détection** : des corps à découvrir autour du vaisseau.
-11. **Vol et gardes** : des sites à protéger.
-12. **Améliorations** : couchettes, moteur, instruments et autres équipements.
-13. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
+6. **Flotte** : acheter d’autres robots. Livré.
+7. **Arrivages** : des lots tirés au hasard au quai.
+8. **Approche** : hauteur choisie, relief et détection d’obstacle.
+9. **Système solaire** : planètes à leur vraie place, Cérès, autres stations, puis lunes et champs d’astéroïdes.
+10. **Raffinage** : un robot raffineur et la vente de matière raffinée.
+11. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
+12. **Expertise** : une première sonde et des teneurs incertaines.
+13. **Détection** : des corps à découvrir autour du vaisseau.
+14. **Vol et gardes** : des sites à protéger.
+15. **Améliorations** : couchettes, moteur, instruments et autres équipements.
+16. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
 
 ## Essais attendus
 

@@ -230,7 +230,7 @@ impl Workshop<'_> {
     }
 
     /// Rocher irrégulier, de rayon maximal 1.
-    pub fn asteroid(&mut self, parent: &mut ChildSpawnerCommands, seed: u64) {
+    pub fn asteroid(&mut self, parent: &mut ChildSpawnerCommands, mesh: Mesh) {
         let rock = self.materials.add(StandardMaterial {
             base_color: Color::srgb(0.27, 0.25, 0.235),
             perceptual_roughness: 1.0,
@@ -239,7 +239,7 @@ impl Workshop<'_> {
         });
         // À cette taille, les ombres portées seraient crénelées : l'éclairage des facettes suffit.
         parent.spawn((
-            Mesh3d(self.meshes.add(asteroid_mesh(seed))),
+            Mesh3d(self.meshes.add(mesh)),
             MeshMaterial3d(rock),
             NotShadowCaster,
             NotShadowReceiver,
@@ -342,7 +342,8 @@ impl Workshop<'_> {
 }
 
 /// Sphère creusée de bosses et de cratères, à facettes.
-fn asteroid_mesh(seed: u64) -> Mesh {
+/// Relief d'un rocher, de rayon maximal 1.
+pub fn asteroid_mesh(seed: u64) -> Mesh {
     let mut noise = Noise::new(seed);
     // Des ondes de plus en plus serrées et de moins en moins hautes : du relief à toutes les tailles.
     let waves: Vec<(Vec3, f32, f32)> = (0..26_u8)

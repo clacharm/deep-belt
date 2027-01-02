@@ -1,6 +1,6 @@
-//! Robot minier du vaisseau.
+//! Robots miniers.
 //!
-//! Le robot est une machine du moteur : ses trajets prennent le minerai dans un gisement et le posent en soute, sa
+//! Un robot est une machine du moteur : ses trajets prennent le minerai dans un gisement et le posent en soute, sa
 //! batterie les limite, et l'usure l'arrête. Le jeu décide quand il part, se recharge et s'entretient.
 
 use simwright::{
@@ -74,14 +74,37 @@ pub struct Site {
     pub(crate) resource: ResourceId,
     /// Masse d'une unité de stock, en milligrammes.
     pub(crate) unit_mg: u64,
-    recipe: Recipe,
 }
 
-/// Robot du vaisseau.
+/// Ouvre les gisements du système, communs à tous les robots.
+pub(crate) fn open_sites(
+    engine: &mut Engine,
+    content: &Content,
+    system: &System,
+) -> Result<Vec<Site>, FlightError> {
+    let mut sites = Vec::new();
+    for body in &system.bodies {
+        for (material, mass) in &body.deposits {
+            let resource = cargo::material_id(content, material)?;
+            let stock = cargo::amount(content, resource, *mass)?;
+            sites.push(Site {
+                body: body.key.clone(),
+                material: material.clone(),
+                inventory: open(engine.stores_mut(), resource, stock)?,
+                resource,
+                unit_mg: mass.milligrams() / stock,
+            });
+        }
+    }
+    Ok(sites)
+}
+
+/// Robot du vaisseau, ou à vendre au quai.
 #[derive(Debug)]
 pub struct Robot<'a> {
     pub model: &'a RobotModel,
-    pub(crate) sites: Vec<Site>,
+    /// Trajet vers chaque gisement : son stock et la recette du chargement.
+    trips: Vec<(InventoryId, Recipe)>,
     machine: MachineId,
     battery: BatteryId,
     /// Énergie d'un trajet.
@@ -117,35 +140,24 @@ fn upkeep(content: &Content, part: ResourceId, upkeep: Upkeep) -> Result<Recipe,
 }
 
 impl<'a> Robot<'a> {
-    /// Ouvre les gisements du système et prépare le robot, chargé, neuf et à l'arrêt.
+    /// Prépare un robot chargé, neuf et à l'arrêt.
     pub(crate) fn new(
         engine: &mut Engine,
         content: &Content,
-        system: &System,
+        sites: &[Site],
         model: &'a RobotModel,
         hold: InventoryId,
     ) -> Result<Self, FlightError> {
-        let mut sites = Vec::new();
-        for body in &system.bodies {
-            for (material, mass) in &body.deposits {
-                let resource = cargo::material_id(content, material)?;
-                let stock = cargo::amount(content, resource, *mass)?;
-                let load = cargo::amount(content, resource, model.load)?;
-                let inventory = open(engine.stores_mut(), resource, stock)?;
-                sites.push(Site {
-                    body: body.key.clone(),
-                    material: material.clone(),
-                    inventory,
-                    resource,
-                    unit_mg: mass.milligrams() / stock,
-                    recipe: Recipe {
-                        inputs: vec![(resource, load)],
-                        outputs: vec![(resource, load)],
-                        duration: model.trip,
-                        power: model.trip_power,
-                    },
-                });
-            }
+        let mut trips = Vec::new();
+        for site in sites {
+            let load = cargo::amount(content, site.resource, model.load)?;
+            let recipe = Recipe {
+                inputs: vec![(site.resource, load)],
+                outputs: vec![(site.resource, load)],
+                duration: model.trip,
+                power: model.trip_power,
+            };
+            trips.push((site.inventory, recipe));
         }
         let part = cargo::material_id(content, cargo::SPARE_PARTS)?;
         let parts = open(
@@ -176,7 +188,7 @@ impl<'a> Robot<'a> {
         engine.set_battery(machine, Some(battery))?;
         Ok(Self {
             model,
-            sites,
+            trips,
             machine,
             battery,
             trip_energy: model.trip_power.during(model.trip),
@@ -207,13 +219,19 @@ impl<'a> Robot<'a> {
         }
     }
 
-    /// Gisement où le robot travaille, ou retournera après sa charge ou son entretien.
+    /// Rang du gisement où le robot travaille, ou retournera après sa charge ou son entretien.
     #[must_use]
-    pub fn site(&self) -> Option<&Site> {
-        self.sites.get(self.site?)
+    pub fn site(&self) -> Option<usize> {
+        self.site
     }
 
-    fn trips(&self, mut energy: Energy) -> u64 {
+    /// Le robot est-il dehors, ou sur le point de partir ?
+    #[must_use]
+    pub fn is_out(&self, engine: &Engine) -> bool {
+        self.task(engine) == Task::Mining
+    }
+
+    fn trips_with(&self, mut energy: Energy) -> u64 {
         let mut trips = 0;
         while trips < MOST_TRIPS
             && let Some(left) = energy.checked_sub(self.trip_energy)
@@ -229,13 +247,13 @@ impl<'a> Robot<'a> {
     pub fn charge(&self, engine: &Engine) -> u64 {
         engine
             .battery(self.battery)
-            .map_or(0, |battery| self.trips(battery.free()))
+            .map_or(0, |battery| self.trips_with(battery.free()))
     }
 
     /// Trajets que permet la batterie pleine.
     #[must_use]
     pub fn full_charge(&self) -> u64 {
-        self.trips(self.model.battery)
+        self.trips_with(self.model.battery)
     }
 
     /// Trajets faits depuis le dernier entretien.
@@ -301,9 +319,7 @@ impl<'a> Robot<'a> {
             })?;
         self.site = Some(site);
         self.recalled = false;
-        let Site {
-            recipe, inventory, ..
-        } = &self.sites[site];
+        let (inventory, recipe) = &self.trips[site];
         let mut orders = vec![Command::SetRecipe {
             machine: self.machine,
             recipe: recipe.clone(),
@@ -317,9 +333,7 @@ impl<'a> Robot<'a> {
 
     /// Un trajet de plus est-il possible : assez de minerai, et assez de place en soute ?
     fn possible(&self, site: usize, stores: &Stores) -> Result<(), Refusal> {
-        let Site {
-            recipe, inventory, ..
-        } = &self.sites[site];
+        let (inventory, recipe) = &self.trips[site];
         let lines = |inventory, parts: &[(ResourceId, u64)]| -> Vec<Line> {
             let line = |(resource, amount): &(ResourceId, u64)| Line::new(inventory, *resource, *amount);
             parts.iter().map(line).collect()
@@ -373,7 +387,10 @@ impl<'a> Robot<'a> {
         let mut orders = Vec::new();
         for event in events {
             match event {
-                Event::MaintenanceFinished(_) => news.push(RobotNews::Serviced),
+                Event::MaintenanceFinished(machine) if *machine == self.machine => {
+                    news.push(RobotNews::Serviced)
+                }
+                Event::Blocked(machine, _) if *machine != self.machine => {}
                 Event::Blocked(_, Blocked::Stores(Refusal::NotEnoughStock { needed, .. }))
                     if needed.inventory == self.parts =>
                 {
@@ -432,7 +449,7 @@ impl<'a> Robot<'a> {
             return orders;
         };
         // En mission, le robot vide sa batterie avant de la recharger.
-        let trips = self.trips(battery.free());
+        let trips = self.trips_with(battery.free());
         if self.site.is_some() && trips > 0 {
             orders.extend(self.cycles(trips, engine));
             return orders;

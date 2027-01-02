@@ -38,8 +38,8 @@ enum When {
     Orbited(f64),
 }
 
-const SHOTS: [(&str, Shot, When); 15] = [
-    ("01-dock", Shot::Outside, When::Docked),
+const SHOTS: [(&str, Shot, When); 16] = [
+    ("01-dock", Shot::Dock, When::Docked),
     (
         "02-computer",
         Shot::Computer(Aim::Propellant, Framing::Transfer),
@@ -65,14 +65,19 @@ const SHOTS: [(&str, Shot, When); 15] = [
     ("12-orbit", Shot::Orbit, When::Arrived),
     ("13-orbit-later", Shot::Outside, When::Orbited(9_000.0)),
     ("14-mining", Shot::Outside, When::Orbited(22_900.0)),
-    ("15-fleet", Shot::Fleet, When::Docked),
+    ("15-robot", Shot::Robot, When::Orbited(22_900.0)),
+    ("16-fleet", Shot::Fleet, When::Docked),
 ];
 
 /// Ce que montre une image.
 #[derive(Clone, Copy)]
 enum Shot {
+    /// À quai, avec un deuxième robot acheté.
+    Dock,
     Outside,
     Cockpit,
+    /// Robot au travail, vu de près.
+    Robot,
     /// Calculateur, avec un objectif et une vue, au milieu du vol préparé.
     Computer(Aim, Framing),
     /// Calculateur pendant un vol.
@@ -85,11 +90,16 @@ enum Shot {
 
 fn show(session: &mut Session, shot: Shot) {
     match shot {
+        Shot::Dock => {
+            session.view = View::Chase;
+            session.buy_robot();
+        }
         Shot::Outside | Shot::Fleet => session.view = View::Chase,
+        Shot::Robot => session.view = View::Robot,
         Shot::Orbit => {
             session.view = View::Chase;
             session.toggle_orbit();
-            session.toggle_robot();
+            session.toggle_robots();
         }
         Shot::Cockpit => session.view = View::Cockpit,
         Shot::Following => {

@@ -12,7 +12,7 @@ use simwright::{
 
 use crate::{
     equipment::{self, Couch, Engine, RobotModel, Tank},
-    reader::{Reader, key, kilograms},
+    reader::{Reader, key, kilograms, positive},
     scenario::{self, Scenario},
     system::{self, System},
 };
@@ -96,6 +96,8 @@ pub struct Ship {
     pub tank: String,
     pub couch: String,
     pub robot: String,
+    /// Robots que le vaisseau peut porter.
+    pub robot_bays: usize,
 }
 
 /// Contenus validés.
@@ -299,6 +301,7 @@ fn read_ship(
             "tank",
             "couch",
             "robot",
+            "robot_bays",
         ],
     );
     let id = reader.read(&root, "id", "space:name", key);
@@ -318,6 +321,10 @@ fn read_ship(
     let tank = part("tank", "the id of a tank");
     let couch = part("couch", "the id of a couch");
     let robot = part("robot", "the id of a robot");
+    let bays = reader.read(&root, "robot_bays", "a whole number from 1 to 9", |value| {
+        // Une touche par robot dans la fenêtre.
+        positive(value).filter(|bays| *bays <= 9)
+    });
     if errors.len() > before {
         return None;
     }
@@ -330,6 +337,7 @@ fn read_ship(
         tank: tank?.0,
         couch: couch?.0,
         robot: robot?.0,
+        robot_bays: usize::try_from(bays?.0).ok()?,
     };
     Some((ship, line))
 }

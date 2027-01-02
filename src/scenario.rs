@@ -50,6 +50,8 @@ pub struct Scenario {
     pub propellant: Mass,
     pub prices: Prices,
     pub money: Money,
+    /// Robots à vendre au quai, avec leur prix.
+    pub robots: Vec<(String, u64)>,
     /// Cargaison de départ.
     pub cargo: Vec<(String, Mass)>,
     /// Stocks du quai.
@@ -80,6 +82,7 @@ pub(crate) fn read(
             "hour_credits",
             "cargo",
             "dock",
+            "robots",
         ],
     );
     let id = reader.read(&root, "id", "space:name", key);
@@ -187,6 +190,15 @@ pub(crate) fn read(
         }
     }
 
+    let mut robots = Vec::new();
+    for item in reader.list(&root, "robots", &["model", "credits"]) {
+        let model = reader.read(&item, "model", "the id of a robot", |value| {
+            key(value).filter(|key| content.is_none_or(|content| content.robot(key).is_some()))
+        });
+        let price = reader.read(&item, "credits", credits, positive);
+        robots.extend(model.zip(price).map(|((model, _), (price, _))| (model, price)));
+    }
+
     if errors.len() > before {
         return None;
     }
@@ -206,6 +218,7 @@ pub(crate) fn read(
             hour: hour?.0,
         },
         money: money?,
+        robots,
         cargo,
         dock,
     };

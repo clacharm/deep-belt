@@ -17,6 +17,7 @@ station = "space:sillage"
 propellant_kg = 9000
 money = { credits = 3000, debt = 12000, payment = 500, payment_hour = 96, overhaul = 800, goal = 3500 }
 hour_credits = 8
+robots = []
 cargo = [{ material = "space:ice", mass_kg = 500 }, { material = "space:iron_ore", mass_kg = 1500 }]
 [[dock]]
 material = "space:iron_ore"
@@ -77,7 +78,7 @@ fn cargo_may_fill_the_hold_but_not_exceed_it() {
     Content::load(&with_scenarios(&[&SCENARIO.replace("1500", "19500")])).unwrap();
     let found = errors(&with_scenarios(&[&SCENARIO.replace("1500", "20500")]));
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].starts_with("0.toml:9: cargo"), "{found:?}");
+    assert!(found[0].starts_with("0.toml:10: cargo"), "{found:?}");
 }
 
 #[test]
@@ -94,29 +95,39 @@ fn scenario_errors_give_their_place() {
         (
             "credits_t = 120",
             "credits_t = -1",
-            "0.toml:14: dock[0].credits_t",
+            "0.toml:15: dock[0].credits_t",
         ),
-        ("space:ice", "space:gold", "0.toml:9: cargo[0].material"),
-        ("space:ice", "space:iron_ore", "0.toml:9: cargo[1].material"),
-        ("= 500", "= 0", "0.toml:9: cargo[0].mass_kg"),
+        ("space:ice", "space:gold", "0.toml:10: cargo[0].material"),
+        ("space:ice", "space:iron_ore", "0.toml:10: cargo[1].material"),
+        ("= 500", "= 0", "0.toml:10: cargo[0].mass_kg"),
         (
             "capacity_kg = 6000",
             "capacity_kg = 0",
-            "0.toml:12: dock[0].capacity_kg",
+            "0.toml:13: dock[0].capacity_kg",
         ),
         (
             "initial_kg = 1000",
             "initial_kg = 6001",
-            "0.toml:13: dock[0].initial_kg",
+            "0.toml:14: dock[0].initial_kg",
         ),
         (
             "initial_kg = 1000",
             "initial_t = 1",
-            "0.toml:13: dock[0].initial_t",
+            "0.toml:14: dock[0].initial_t",
         ),
-        ("initial_kg = 1000", "", "0.toml:10: dock[0].initial_kg"),
-        ("[[dock]]", "[dock]", "0.toml:10: dock"),
-        ("cargo = [", "cargo = [3, ", "0.toml:9: cargo[0]"),
+        ("initial_kg = 1000", "", "0.toml:11: dock[0].initial_kg"),
+        (
+            "robots = []",
+            "robots = [{ model = \"space:ghost\", credits = 9 }]",
+            "0.toml:9: robots[0].model",
+        ),
+        (
+            "robots = []",
+            "robots = [{ model = \"space:worn_robot\", credits = 0 }]",
+            "0.toml:9: robots[0].credits",
+        ),
+        ("[[dock]]", "[dock]", "0.toml:11: dock"),
+        ("cargo = [", "cargo = [3, ", "0.toml:10: cargo[0]"),
     ] {
         let found = errors(&with_scenarios(&[&SCENARIO.replace(from, to)]));
         assert!(found[0].starts_with(expected), "{expected} / {found:?}");
@@ -134,7 +145,7 @@ fn a_mass_must_fit_the_stock_unit() {
     }
     let found = errors(&sources);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].starts_with("0.toml:13: dock[0].initial_kg"), "{found:?}");
+    assert!(found[0].starts_with("0.toml:14: dock[0].initial_kg"), "{found:?}");
 }
 
 #[test]

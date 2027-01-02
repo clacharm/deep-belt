@@ -14,7 +14,7 @@ use crate::{
     content::{Content, Ship},
     equipment::{Couch, Engine as Motor, Tank},
     flight::{Drive, FlightError, Goal, Plan, Route, Settings, burnt},
-    robot::{Robot, RobotNews, Site, Task},
+    robot::{self, Robot, RobotNews, Site},
     scenario::{DockStock, Prices, Scenario},
     system::{Body, BodyKind, State, System, Vector, cross, norm, propagate, scale},
     trade::{self, Account, Payment, Sale},
@@ -40,7 +40,8 @@ pub enum Fact {
     Arrived(String),
     /// Réservoir presque vide : le vaisseau ne tient plus sa position et se met en orbite autour de ce lieu.
     Orbiting(String),
-    Robot(RobotNews),
+    /// Nouvelle d'un robot du vaisseau, désigné par son rang.
+    Robot(usize, RobotNews),
     /// Échéance de la dette prélevée.
     Paid,
     /// Échéance impayée : la mission est perdue.
@@ -74,12 +75,19 @@ struct Flight {
     arrival: AppointmentId,
 }
 
+/// Robot à vendre au quai.
+#[derive(Debug)]
+pub struct Offer<'a> {
+    pub robot: Robot<'a>,
+    pub credits: u64,
+}
+
 /// Ce que le moteur a signalé pendant une avance.
 #[derive(Default)]
 struct Seen {
     due: Vec<(SimTime, AppointmentId)>,
-    /// Ce qui concerne le robot, seule machine de la partie.
-    robot: Vec<Event>,
+    /// Ce qui concerne les robots, seules machines de la partie.
+    robots: Vec<Event>,
     refusal: Option<Refusal>,
 }
 
@@ -107,7 +115,11 @@ pub struct Game<'a> {
     /// Propergol brûlé avant un changement de cap : il quitte le réservoir à cette date.
     owed: (SimTime, u64),
     place: Place,
-    robot: Robot<'a>,
+    /// Gisements du système.
+    sites: Vec<Site>,
+    robots: Vec<Robot<'a>>,
+    /// Robots à vendre. Le moteur n'ajoute pas de machine en cours de partie : ils existent dès le départ.
+    offers: Vec<Offer<'a>>,
     /// Faits que l'appelant n'a pas encore reçus.
     facts: Vec<(SimTime, Fact)>,
 }
@@ -159,7 +171,17 @@ impl<'a> Game<'a> {
             cargo::amount(content, propellant, scenario.propellant)?,
         )?;
         let exhaust = reservoir(u64::MAX, 0)?;
-        let robot = Robot::new(&mut engine, content, system, model, hold.inventory())?;
+        let sites = robot::open_sites(&mut engine, content, system)?;
+        let mut build = |model| Robot::new(&mut engine, content, &sites, model, hold.inventory());
+        let robots = vec![build(model)?];
+        let mut offers = Vec::new();
+        for (key, credits) in &scenario.robots {
+            let model = content.robot(key).ok_or_else(|| missing(key))?;
+            offers.push(Offer {
+                robot: build(model)?,
+                credits: *credits,
+            });
+        }
         Ok(Self {
             content,
             system,
@@ -185,7 +207,9 @@ impl<'a> Game<'a> {
                     next: NEVER,
                 },
             ),
-            robot,
+            sites,
+            robots,
+            offers,
             facts: Vec::new(),
         })
     }
@@ -265,11 +289,14 @@ impl<'a> Game<'a> {
             self.motor.mass,
             self.tank_model.mass,
             self.couch.mass,
-            self.robot.model.mass,
         ];
         let dry: u64 = parts.iter().map(|mass| mass.milligrams() / 1_000_000).sum();
-        let parts = self.robot.parts_kg(self.stores());
-        dry + parts + self.propellant_kg() + self.hold.loaded_kg(self.stores())
+        let robots: u64 = self
+            .robots
+            .iter()
+            .map(|robot| robot.model.mass.milligrams() / 1_000_000 + robot.parts_kg(self.stores()))
+            .sum();
+        dry + robots + self.propellant_kg() + self.hold.loaded_kg(self.stores())
     }
 
     /// Ce que peut le vaisseau à cet instant.
@@ -458,12 +485,16 @@ impl<'a> Game<'a> {
         self.at_dock()?;
         let order = self.hold.loading(self.content, self.dock, material, mass)?;
         let needed = trade::cost(mass, self.price(material)?);
-        if needed > self.account.credits() {
+        self.pay_and_carry(needed, order)?;
+        Ok(needed)
+    }
+
+    /// Paie puis transporte. Le transport avance l'horloge : payer après laisserait l'échéance passer devant.
+    fn pay_and_carry(&mut self, needed: u64, order: Move) -> Result<(), FlightError> {
+        if !self.account.spend(needed) {
             return Err(FlightError::NoMoney { needed });
         }
-        self.carry(order)?;
-        self.account.spend(needed);
-        Ok(needed)
+        self.carry(order).inspect_err(|_| self.account.refund(needed))
     }
 
     /// Vend au quai jusqu'à `mass` d'un matériau. Le quai prend ce que sa place permet, le reste demeure en soute.
@@ -504,12 +535,17 @@ impl<'a> Game<'a> {
     /// Comme [`Game::sell`].
     pub fn sell_all(&mut self) -> Result<Vec<Sale>, FlightError> {
         self.at_dock()?;
-        let (mut sales, mut refusal) = (Vec::new(), FlightError::NothingToSell);
+        // Une cargaison dont le quai ne fait pas commerce n'a pas d'acheteur.
+        let refusal = if self.hold.loaded_kg(self.stores()) > 0 {
+            FlightError::NoBuyer
+        } else {
+            FlightError::NothingToSell
+        };
+        let mut sales = Vec::new();
         for stock in self.market {
             match self.sell(&stock.material, self.aboard(&stock.material)?) {
                 Ok(sale) => sales.push(sale),
-                Err(FlightError::NothingToSell) => {}
-                Err(FlightError::NoBuyer) => refusal = FlightError::NoBuyer,
+                Err(FlightError::NothingToSell | FlightError::NoBuyer) => {}
                 Err(error) => return Err(error),
             }
         }
@@ -539,9 +575,12 @@ impl<'a> Game<'a> {
     /// Paie l'échéance avant sa date.
     ///
     /// # Errors
-    /// Refuse hors du quai, ou sans assez d'argent.
+    /// Refuse hors du quai, sans assez d'argent, ou après sa date.
     pub fn pay(&mut self) -> Result<(), FlightError> {
         self.at_dock()?;
+        if self.account.payment() == Payment::Missed {
+            return Err(FlightError::Overdue);
+        }
         let needed = self.account.terms().payment;
         let done = self.account.pay();
         done.then_some(()).ok_or(FlightError::NoMoney { needed })
@@ -556,12 +595,51 @@ impl<'a> Game<'a> {
         self.supply(cargo::PROPELLANT, self.propellant, self.tank)
     }
 
-    /// Achète des pièces de rechange pour compléter la réserve du robot. Rend la masse ajoutée, en kilogrammes.
+    /// Achète des pièces de rechange pour compléter la réserve de chaque robot. Rend la masse ajoutée, en kilogrammes.
     ///
     /// # Errors
     /// Refuse hors du quai.
     pub fn restock_parts(&mut self) -> Result<u64, FlightError> {
-        self.supply(cargo::SPARE_PARTS, self.robot.part, self.robot.parts)
+        self.at_dock()?;
+        let reserves: Vec<_> = self
+            .robots
+            .iter()
+            .map(|robot| (robot.part, robot.parts))
+            .collect();
+        let mut added = 0;
+        for (part, reserve) in reserves {
+            added += self.supply(cargo::SPARE_PARTS, part, reserve)?;
+        }
+        Ok(added)
+    }
+
+    /// Robots à vendre au quai.
+    #[must_use]
+    pub fn offers(&self) -> &[Offer<'a>] {
+        &self.offers
+    }
+
+    /// Places de la baie des robots.
+    #[must_use]
+    pub fn robot_bays(&self) -> usize {
+        self.ship.robot_bays
+    }
+
+    /// Achète un robot du quai, livré chargé avec ses pièces de rechange. Rend le prix payé.
+    ///
+    /// # Errors
+    /// Refuse hors du quai, sans assez d'argent ou sans place dans la baie.
+    pub fn buy_robot(&mut self, offer: usize) -> Result<u64, FlightError> {
+        self.at_dock()?;
+        let needed = self.offers.get(offer).ok_or(FlightError::UnknownRobot)?.credits;
+        if self.robots.len() >= self.ship.robot_bays {
+            return Err(FlightError::NoBay);
+        }
+        if !self.account.spend(needed) {
+            return Err(FlightError::NoMoney { needed });
+        }
+        self.robots.push(self.offers.remove(offer).robot);
+        Ok(needed)
     }
 
     /// Achète de quoi remplir un stock du vaisseau. Rend la masse ajoutée, en kilogrammes.
@@ -581,9 +659,9 @@ impl<'a> Game<'a> {
         if amount == 0 {
             return Ok(0);
         }
-        self.carry((Line::new(self.dock, resource, amount), to))?;
         let mass = Mass::from_milligrams(amount * unit);
-        self.account.spend(trade::cost(mass, credits_t));
+        let order = (Line::new(self.dock, resource, amount), to);
+        self.pay_and_carry(trade::cost(mass, credits_t), order)?;
         Ok(mass.milligrams() / 1_000_000)
     }
 
@@ -603,7 +681,7 @@ impl<'a> Game<'a> {
     fn run(&mut self, date: SimTime, seen: &mut Seen) -> Result<(), FlightError> {
         self.engine.run_until(date, |date, event| match event {
             Event::Due(id) => seen.due.push((date, id)),
-            Event::Blocked(..) | Event::MaintenanceFinished(_) => seen.robot.push(event),
+            Event::Blocked(..) | Event::MaintenanceFinished(_) => seen.robots.push(event),
             Event::Refused(_, cause) => {
                 seen.refusal.get_or_insert(cause);
             }
@@ -660,7 +738,7 @@ impl<'a> Game<'a> {
             return Err(FlightError::Stale);
         }
         plan.check()?;
-        if self.robot.task(self.engine()) == Task::Mining {
+        if self.robots.iter().any(|robot| robot.is_out(self.engine())) {
             return Err(FlightError::RobotOut);
         }
         let mut booked = Vec::new();
@@ -678,9 +756,10 @@ impl<'a> Game<'a> {
         let [cutoff, ignition, arrival] = booked[..] else {
             return Err(FlightError::Unreachable);
         };
-        // Le robot à bord ne retournera pas au gisement que le vaisseau quitte.
-        let orders = self.robot.recall(self.engine.engine());
-        self.order(orders)?;
+        // Les robots à bord ne retourneront pas au gisement que le vaisseau quitte.
+        for robot in 0..self.robots.len() {
+            self.recall(robot)?;
+        }
         let burning = self.burning_kg();
         if burning > 0 {
             let date = self.soon();
@@ -735,9 +814,12 @@ impl<'a> Game<'a> {
             Place::At(_, Stay::Hold { next, .. }) => Some((*next).max(self.soon())),
             Place::At(_, Stay::Orbit { .. }) => None,
         };
-        let robot = self.robot.next_date(self.engine());
+        let robots = self
+            .robots
+            .iter()
+            .filter_map(|robot| robot.next_date(self.engine()));
         let due = self.account.due().filter(|date| *date > now);
-        [ship, robot, due].into_iter().flatten().min()
+        [ship, due].into_iter().flatten().chain(robots).min()
     }
 
     /// Avance jusqu'à `date`, sans date importante entre les deux, puis applique ce qui s'y passe.
@@ -783,16 +865,18 @@ impl<'a> Game<'a> {
             };
             self.facts.push((date, fact));
         }
-        let mut news = Vec::new();
-        let orders = self.robot.update(self.engine.engine(), &seen.robot, &mut news);
-        self.facts
-            .extend(news.into_iter().map(|news| (date, Fact::Robot(news))));
-        self.order(orders)?;
+        for index in 0..self.robots.len() {
+            let mut news = Vec::new();
+            let orders = self.robots[index].update(self.engine.engine(), &seen.robots, &mut news);
+            self.facts
+                .extend(news.into_iter().map(|news| (date, Fact::Robot(index, news))));
+            self.order(orders)?;
+        }
         seen.refusal
             .map_or(Ok(()), |cause| Err(CargoError::from(cause).into()))
     }
 
-    /// Transmet au moteur les ordres du robot.
+    /// Transmet au moteur les ordres d'un robot.
     fn order(&mut self, orders: Vec<Command>) -> Result<(), FlightError> {
         for command in orders {
             self.engine.submit(self.soon(), command)?;
@@ -800,21 +884,23 @@ impl<'a> Game<'a> {
         Ok(())
     }
 
-    /// Robot minier du vaisseau.
+    /// Robots du vaisseau. Leur rang sert à leur donner des ordres.
     #[must_use]
-    pub fn robot(&self) -> &Robot<'a> {
-        &self.robot
+    pub fn robots(&self) -> &[Robot<'a>] {
+        &self.robots
+    }
+
+    /// Gisement où un robot travaille, ou retournera.
+    #[must_use]
+    pub fn site_of(&self, robot: &Robot<'_>) -> Option<&Site> {
+        self.sites.get(robot.site()?)
     }
 
     /// Ce qu'un robot peut encore extraire au lieu actuel : matériau et masse en kilogrammes.
     #[must_use]
     pub fn deposits(&self) -> Vec<(&str, u64)> {
         let here = self.location();
-        let sites = self
-            .robot
-            .sites
-            .iter()
-            .filter(|site| here == Some(site.body.as_str()));
+        let sites = self.sites.iter().filter(|site| here == Some(site.body.as_str()));
         sites
             .map(|site| {
                 let stock = self.stores().balance(site.inventory, site.resource);
@@ -824,41 +910,40 @@ impl<'a> Game<'a> {
             .collect()
     }
 
-    /// Envoie le robot extraire un matériau, jusqu'à ce que la soute soit pleine. En charge ou en entretien, il
+    /// Envoie un robot extraire un matériau, jusqu'à ce que la soute soit pleine. En charge ou en entretien, il
     /// partira ensuite.
     ///
     /// # Errors
-    /// Refuse un matériau absent de ce lieu, un robot déjà dehors ou en panne.
-    pub fn mine(&mut self, material: &str) -> Result<(), FlightError> {
+    /// Refuse un matériau absent de ce lieu, un robot inconnu, déjà dehors ou en panne.
+    pub fn mine(&mut self, robot: usize, material: &str) -> Result<(), FlightError> {
         let here = self.location();
         let found = |site: &Site| here == Some(site.body.as_str()) && site.material == material;
-        let site = self
-            .robot
-            .sites
-            .iter()
-            .position(found)
-            .ok_or(FlightError::NoDeposit)?;
-        let orders = self.robot.send(site, self.engine.engine())?;
+        let site = self.sites.iter().position(found);
+        let robot = self.robots.get_mut(robot).ok_or(FlightError::UnknownRobot)?;
+        let site = site.ok_or(FlightError::NoDeposit)?;
+        let orders = robot.send(site, self.engine.engine())?;
         self.order(orders)
     }
 
-    /// Rappelle le robot : il finit son trajet, puis reste à bord.
+    /// Rappelle un robot : il finit son trajet, puis reste à bord.
     ///
     /// # Errors
-    /// Rend le refus du moteur.
-    pub fn recall(&mut self) -> Result<(), FlightError> {
-        let orders = self.robot.recall(self.engine.engine());
+    /// Refuse un robot inconnu, ou rend le refus du moteur.
+    pub fn recall(&mut self, robot: usize) -> Result<(), FlightError> {
+        let robot = self.robots.get_mut(robot).ok_or(FlightError::UnknownRobot)?;
+        let orders = robot.recall(self.engine.engine());
         self.order(orders)
     }
 
-    /// Programme l'entretien du robot, ou sa réparation s'il est en panne. Une date passée vaut tout de suite.
+    /// Programme l'entretien d'un robot, ou sa réparation s'il est en panne. Une date passée vaut tout de suite.
     /// Il finit d'abord son trajet, et reprend sa mission ensuite.
     ///
     /// # Errors
-    /// Refuse s'il manque des pièces de rechange.
-    pub fn service_robot(&mut self, date: SimTime) -> Result<(), FlightError> {
+    /// Refuse un robot inconnu, ou s'il manque des pièces de rechange.
+    pub fn service_robot(&mut self, robot: usize, date: SimTime) -> Result<(), FlightError> {
         let date = date.max(self.soon());
-        self.robot.plan_service(date, self.engine.engine())
+        let robot = self.robots.get_mut(robot).ok_or(FlightError::UnknownRobot)?;
+        robot.plan_service(date, self.engine.engine())
     }
 
     /// Avance du temps réel écoulé, multiplié par la vitesse choisie.
