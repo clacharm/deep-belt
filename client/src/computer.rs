@@ -241,6 +241,8 @@ pub struct Chart {
     pub lines: Vec<Vec<(Vec3, Color)>>,
     /// Lieux à la date montrée, dans l'ordre du système.
     pub places: Vec<Vec3>,
+    /// Lieux à dessiner et à nommer.
+    pub shown: Vec<bool>,
     pub ship: Vec3,
     /// Distance réelle entre le vaisseau et chaque lieu à la date montrée, en mètres.
     pub distances: Vec<f64>,
@@ -273,7 +275,15 @@ impl Chart {
             }),
         };
 
+        // Le cadre suit le trajet préparé : un lieu lointain ne doit pas rendre un petit trajet illisible.
+        let framed: Vec<bool> = system
+            .bodies
+            .iter()
+            .map(|body| plan.is_none_or(|plan| body.key == plan.target || body.key == plan.frame))
+            .collect();
+
         let mut lines: Vec<Vec<(DVec3, Color)>> = Vec::new();
+        let mut others: Vec<Vec<(DVec3, Color)>> = Vec::new();
         let mut meeting = None;
         if framing == Framing::System {
             for body in &system.bodies {
@@ -292,7 +302,8 @@ impl Chart {
                 .collect();
             for (index, place) in system.bodies.iter().enumerate() {
                 let colour = if place.key == plan.target { TARGET } else { ORBIT };
-                lines.push(dates.iter().map(|date| (body(index, *date), colour)).collect());
+                let group = if framed[index] { &mut lines } else { &mut others };
+                group.push(dates.iter().map(|date| (body(index, *date), colour)).collect());
                 if place.key == plan.target {
                     meeting = Some(body(index, plan.arrival));
                 }
@@ -313,7 +324,7 @@ impl Chart {
                 straight + (point - straight) * STRETCH
             })
         };
-        for (point, _) in lines.iter_mut().flatten() {
+        for (point, _) in lines.iter_mut().chain(&mut others).flatten() {
             *point = warp(*point);
         }
         let places: Vec<DVec3> = places.into_iter().map(warp).collect();
@@ -321,11 +332,13 @@ impl Chart {
 
         // Cadrer tout le trajet, ou l'étoile au centre.
         let all = || {
-            lines
-                .iter()
-                .flatten()
-                .map(|(point, _)| *point)
-                .chain(places.iter().copied())
+            lines.iter().flatten().map(|(point, _)| *point).chain(
+                places
+                    .iter()
+                    .zip(&framed)
+                    .filter(|(_, framed)| **framed)
+                    .map(|(point, _)| *point),
+            )
         };
         let (low, high) = all().fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(low, high), point| {
             (low.min(point), high.max(point))
@@ -341,16 +354,27 @@ impl Chart {
         let half = all().map(|point| (point - centre).length()).fold(1.0, f64::max);
         let scale = f64::from(REACH) * f64::from(computer.zoom) / half;
         let place = |point: DVec3| ((point - centre) * scale).as_vec3();
+        let draw = |line: &Vec<(DVec3, Color)>| -> Vec<(Vec3, Color)> {
+            line.iter()
+                .map(|(point, colour)| (place(*point), *colour))
+                .collect()
+        };
+        let inside = |point: Vec3| point.length() <= REACH * 1.01;
+        let places: Vec<Vec3> = places.iter().map(|point| place(*point)).collect();
+        // Près de l'étoile, tous les lieux se confondent : ne nommer que ceux du trajet.
+        let shown = places
+            .iter()
+            .zip(&framed)
+            .map(|(point, framed)| *framed || (framing != Framing::System && inside(*point)))
+            .collect();
+        let others = others
+            .iter()
+            .map(draw)
+            .filter(|line| line.iter().all(|(point, _)| inside(*point)));
         Self {
-            lines: lines
-                .iter()
-                .map(|line| {
-                    line.iter()
-                        .map(|(point, colour)| (place(*point), *colour))
-                        .collect()
-                })
-                .collect(),
-            places: places.iter().map(|point| place(*point)).collect(),
+            lines: lines.iter().map(draw).chain(others).collect(),
+            places,
+            shown,
             ship: place(ship),
             distances,
             meeting: meeting.map(place),
@@ -432,5 +456,26 @@ mod tests {
                 assert!(start.places[0].distance(end.places[0]) < 1e-3);
             }
         }
+    }
+
+    /// Un petit trajet remplit le dessin, même si d'autres lieux sont dix fois plus loin.
+    #[test]
+    fn the_map_follows_the_trip_and_not_the_far_places() {
+        let content = content();
+        let game = game(&content);
+        let index = |key: &str| {
+            let bodies = &game.system().bodies;
+            bodies.iter().position(|body| body.key == key).unwrap()
+        };
+        let (near, far) = (index("space:lot_12"), index("space:anvil"));
+        let mut computer = Computer::new();
+        computer.framing = Framing::Transfer;
+        computer.solve(&game, "space:lot_12");
+        let chart = Chart::new(&game, &computer);
+        assert!(chart.places[0].distance(chart.meeting.unwrap()) > REACH / 2.0);
+        assert!(chart.shown[0] && chart.shown[near] && !chart.shown[far]);
+        computer.solve(&game, "space:anvil");
+        let chart = Chart::new(&game, &computer);
+        assert!(chart.shown[near] && chart.shown[far]);
     }
 }

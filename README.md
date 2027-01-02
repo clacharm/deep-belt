@@ -6,7 +6,7 @@ You leave a mining station in a salvage ship bought on credit. On board, the dri
 
 **Deep Belt** is a space simulation game about prospecting, mining and trading in a moving solar system. The name is provisional.
 
-**Status: early prototype.** You can fly between a station and an asteroid in a 3D window, and mine it with a robot. Selling the ore is not written yet.
+**Status: early prototype.** You can fly between a station and several asteroids in a 3D window, and mine them with a robot. Selling the ore is not written yet.
 
 ## Fly the ship
 

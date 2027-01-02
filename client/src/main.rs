@@ -1047,7 +1047,8 @@ fn draw_chart(session: Res<Session>, mut gizmos: Gizmos) {
     for line in chart.lines {
         gizmos.linestrip_gradient(line);
     }
-    for place in &chart.places {
+    let places = chart.places.iter().zip(&chart.shown);
+    for (place, _) in places.filter(|(_, shown)| **shown) {
         gizmos.sphere(*place, 1.6, Color::srgb(0.4, 0.95, 0.8));
     }
     if let Some(meeting) = chart.meeting {
@@ -1090,7 +1091,8 @@ fn read_out(
         let far = map
             .as_ref()
             .map_or(position.length(), |map| map.distances[label.0]);
-        let screen = camera.world_to_viewport(&eye, point).ok();
+        let hidden = map.as_ref().is_some_and(|map| !map.shown[label.0]);
+        let screen = camera.world_to_viewport(&eye, point).ok().filter(|_| !hidden);
         visibility.set_if_neq(shown(screen.is_some()));
         if let Some(mut screen) = screen {
             // Deux lieux confondus à cette échelle : écrire le second nom sous le premier.

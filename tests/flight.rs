@@ -7,7 +7,7 @@ use deep_belt::{
     content::{Content, Sources},
     flight::{FlightError, Goal, Limit, Plan, Settings},
     game::{Fact, Game},
-    system::{State, norm},
+    system::{BodyKind, State, norm},
 };
 use simwright::{
     engine::{Event, SimTime},
@@ -433,4 +433,29 @@ fn turning_back_during_a_burn_pays_for_it() {
     assert!(left - game.propellant_kg() <= 1);
     game.advance_to(arrival).unwrap();
     assert_eq!(game.propellant_kg(), left - used);
+}
+
+#[test]
+fn every_asteroid_can_be_reached_and_left() {
+    let content = content();
+    let asteroids: Vec<String> = game(&content)
+        .system()
+        .bodies
+        .iter()
+        .filter(|body| body.kind == BodyKind::Asteroid)
+        .map(|body| body.key.clone())
+        .collect();
+    assert_eq!(asteroids.first().map(String::as_str), Some(LOT));
+    for asteroid in &asteroids {
+        let mut game = game(&content);
+        for target in [asteroid.as_str(), SILLAGE] {
+            let goal = Goal::Cost(game.prices());
+            let plan = game.automatic(target, goal).unwrap().1;
+            assert_eq!(plan.check(), Ok(()), "{asteroid} → {target}");
+            let arrival = plan.arrival;
+            game.depart(plan).unwrap();
+            game.advance_to(arrival).unwrap();
+            assert_eq!(game.location(), Some(target));
+        }
+    }
 }
