@@ -53,6 +53,8 @@ pub type Move = (Line, InventoryId);
 #[derive(Debug)]
 pub struct Hold {
     inventory: InventoryId,
+    /// Matériaux admis, avec la masse d'une unité de stock en milligrammes.
+    units: Vec<(ResourceId, u64)>,
 }
 
 impl Hold {
@@ -74,6 +76,7 @@ impl Hold {
                 return Err(Refusal::AlreadyStored(inventory, id).into());
             }
         }
+        let mut units = Vec::new();
         for material in content.materials() {
             // Ce qui se compte à la pièce n'a pas de masse connue : la soute ne l'accepte pas.
             let Measure::Mass { quantum } = material.measure else {
@@ -83,9 +86,10 @@ impl Hold {
             // Seule la place commune limite le chargement.
             stores.open(inventory, id, u64::MAX, initial.get(&id).copied().unwrap_or(0))?;
             stores.set_unit_space(inventory, id, quantum.milligrams())?;
+            units.push((id, quantum.milligrams()));
         }
         stores.limit_space(inventory, ship.cargo_capacity.milligrams())?;
-        Ok(Self { inventory })
+        Ok(Self { inventory, units })
     }
 
     /// Stock du moteur qui contient la cargaison.
@@ -94,15 +98,25 @@ impl Hold {
         self.inventory
     }
 
-    /// Masse de la cargaison, en kilogrammes.
+    /// Masse de la cargaison, en kilogrammes. La place promise à un robot en route n'en fait pas partie.
     #[must_use]
     pub fn loaded_kg(&self, stores: &Stores) -> u64 {
-        stores
-            .space(self.inventory)
-            .map_or(0, |space| space.used / MILLIGRAMS_PER_KG)
+        let total = |(id, unit): &(ResourceId, u64)| {
+            let balance = stores.balance(self.inventory, *id);
+            balance.map_or(0, |balance| balance.total * unit)
+        };
+        self.units.iter().map(total).sum::<u64>() / MILLIGRAMS_PER_KG
     }
 
-    /// Place libre, en kilogrammes.
+    /// Cargaison que contient la soute pleine, en kilogrammes.
+    #[must_use]
+    pub fn capacity_kg(&self, stores: &Stores) -> u64 {
+        stores
+            .space(self.inventory)
+            .map_or(0, |space| space.capacity / MILLIGRAMS_PER_KG)
+    }
+
+    /// Place libre, en kilogrammes. La place promise à un robot en route n'est plus libre.
     #[must_use]
     pub fn free_kg(&self, stores: &Stores) -> u64 {
         stores

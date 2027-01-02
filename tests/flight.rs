@@ -223,6 +223,9 @@ fn system_errors_give_their_place() {
         ("[0, 18_124, 0]", "[0, 30_000, 0]", "bodies[0].velocity_m_s"),
         ("parking_m = 900", "parking_m = 250", "bodies[0].parking_m"),
         ("space:lot_7", "space:sillage", "bodies[1].id"),
+        ("space:ice", "space:nowhere", "bodies[1].deposits[1].material"),
+        ("space:ice", "space:iron_ore", "bodies[1].deposits[1].material"),
+        ("400_000 }", "0 }", "bodies[1].deposits[0].mass_kg"),
     ] {
         let mut sources = Sources::read(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/content"))).unwrap();
         let system = &mut sources.systems[0].text;

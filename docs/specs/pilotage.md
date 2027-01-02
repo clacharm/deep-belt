@@ -1,6 +1,6 @@
 # Pilotage assisté, équipage et robots
 
-Demandes de Cédric du 01/01/2027. **Livré** : le calcul du vol en trois phases, le propergol, la limite de l’équipage et les objectifs automatiques, dans la simulation et la commande `deep-belt fly`. Moteur, réservoir et couchettes sont des équipements décrits dans des fichiers. Le calculateur de la fenêtre règle le vol et le dessine. Le pilote automatique tient la position, orbite et change de distance. **Pas encore livré** : tout le reste, dont l’objectif « échéance » à part entière et les postes à bord. Les chiffres sont des valeurs d’essai, à externaliser dans les contenus.
+Demandes de Cédric du 01/01/2027. **Livré** : le calcul du vol en trois phases, le propergol, la limite de l’équipage et les objectifs automatiques, dans la simulation et la commande `deep-belt fly`. Moteur, réservoir et couchettes sont des équipements décrits dans des fichiers. Le calculateur de la fenêtre règle le vol et le dessine. Le pilote automatique tient la position, orbite et change de distance. Un premier robot minier remplit la soute. **Pas encore livré** : tout le reste, dont l’objectif « échéance » à part entière et les postes à bord. Les chiffres sont des valeurs d’essai, à externaliser dans les contenus.
 
 ## Boucle de jeu
 
@@ -158,6 +158,15 @@ Un robot est envoyé vers un secteur, extrait par lots, puis rapporte son charge
 | Fiabilité | Risque de panne, entretien |
 
 Les modèles vont du robot d’occasion, lent et fragile, au robot spécialisé. Un robot s’arrête si la soute est pleine, et le joueur en est prévenu.
+
+**Choix de la première version :**
+
+- Le vaisseau a un seul robot, décrit dans `content/robots/`. Chaque lieu donne la liste de ce qu’il contient, connue d’avance : l’expertise viendra avec les sondes.
+- Le robot rapporte un chargement entier par trajet. Le minerai entre en soute à la fin du trajet.
+- La batterie et l’usure se comptent en trajets. Le robot vide sa batterie, se recharge à bord, puis repart seul.
+- La panne arrive à un nombre de trajets connu, chargement livré. L’entretien, fait avant, est plus court que la réparation. Il se demande pour une date : le robot finit d’abord son trajet.
+- Le vaisseau ne part pas sans son robot. Un trajet commencé se termine toujours.
+- La recharge ne consomme encore rien du vaisseau. Les batteries du moteur Simwright, disponibles depuis sa révision `cae2699b`, remplaceront ce comptage.
 
 ## Améliorations
 

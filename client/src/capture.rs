@@ -36,7 +36,7 @@ enum When {
     Orbited(f64),
 }
 
-const SHOTS: [(&str, Shot, When); 13] = [
+const SHOTS: [(&str, Shot, When); 14] = [
     ("01-dock", Shot::Outside, When::Docked),
     (
         "02-computer",
@@ -62,6 +62,7 @@ const SHOTS: [(&str, Shot, When); 13] = [
     ("11-arrival-cockpit", Shot::Cockpit, When::Arrived),
     ("12-orbit", Shot::Orbit, When::Arrived),
     ("13-orbit-later", Shot::Outside, When::Orbited(9_000.0)),
+    ("14-mining", Shot::Outside, When::Orbited(22_900.0)),
 ];
 
 /// Ce que montre une image.
@@ -83,6 +84,7 @@ fn show(session: &mut Session, shot: Shot) {
         Shot::Orbit => {
             session.view = View::Chase;
             session.toggle_orbit();
+            session.toggle_robot();
         }
         Shot::Cockpit => session.view = View::Cockpit,
         Shot::Following => {

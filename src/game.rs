@@ -5,7 +5,7 @@ use std::{num::NonZeroU32, time::Duration};
 use simwright::{
     engine::{AppointmentId, Command, Engine, Event, SimDuration, SimTime},
     replay::{Journal, Recorder},
-    resources::{InventoryId, Line, ResourceId, Stores},
+    resources::{InventoryId, Line, Refusal, ResourceId, Stores},
     units::Mass,
 };
 
@@ -14,6 +14,7 @@ use crate::{
     content::{Content, Ship},
     equipment::{Couch, Engine as Motor, Tank},
     flight::{Drive, FlightError, Goal, Plan, Route, Settings, burnt},
+    robot::{Order, Robot, RobotNews, Site, Task},
     scenario::{Prices, Scenario},
     system::{Body, BodyKind, State, System, Vector, cross, norm, propagate, scale},
 };
@@ -38,6 +39,7 @@ pub enum Fact {
     Arrived(String),
     /// Réservoir presque vide : le vaisseau ne tient plus sa position et se met en orbite autour de ce lieu.
     Orbiting(String),
+    Robot(RobotNews),
 }
 
 /// Où est le vaisseau.
@@ -67,6 +69,15 @@ struct Flight {
     arrival: AppointmentId,
 }
 
+/// Ce que le moteur a signalé pendant une avance.
+#[derive(Default)]
+struct Seen {
+    due: Vec<(SimTime, AppointmentId)>,
+    /// Trajets finis par le robot.
+    trips: u64,
+    refusal: Option<Refusal>,
+}
+
 /// Partie en cours. Le même scénario et les mêmes ordres donnent le même état.
 #[derive(Debug)]
 pub struct Game<'a> {
@@ -88,6 +99,9 @@ pub struct Game<'a> {
     /// Propergol brûlé avant un changement de cap : il quitte le réservoir à cette date.
     owed: (SimTime, u64),
     place: Place,
+    robot: Robot<'a>,
+    /// Faits que l'appelant n'a pas encore reçus.
+    facts: Vec<(SimTime, Fact)>,
 }
 
 impl<'a> Game<'a> {
@@ -105,6 +119,7 @@ impl<'a> Game<'a> {
             .ok_or_else(|| missing(&ship.engine))?;
         let tank_model = content.tank(&ship.tank).ok_or_else(|| missing(&ship.tank))?;
         let couch = content.couch(&ship.couch).ok_or_else(|| missing(&ship.couch))?;
+        let model = content.robot(&ship.robot).ok_or_else(|| missing(&ship.robot))?;
         let system = content.system(&scenario.system).ok_or(FlightError::UnknownBody)?;
         let station = system.body(&scenario.station).ok_or(FlightError::UnknownBody)?;
         let minute = SimDuration::from_secs(60).ok_or(FlightError::Unreachable)?;
@@ -136,6 +151,7 @@ impl<'a> Game<'a> {
             cargo::amount(content, propellant, scenario.propellant)?,
         )?;
         let exhaust = reservoir(u64::MAX, 0)?;
+        let robot = Robot::new(&mut engine, content, system, model, hold.inventory())?;
         Ok(Self {
             content,
             system,
@@ -159,6 +175,8 @@ impl<'a> Game<'a> {
                     next: NEVER,
                 },
             ),
+            robot,
+            facts: Vec::new(),
         })
     }
 
@@ -237,6 +255,7 @@ impl<'a> Game<'a> {
             self.motor.mass,
             self.tank_model.mass,
             self.couch.mass,
+            self.robot.model.mass,
         ];
         let dry: u64 = parts.iter().map(|mass| mass.milligrams() / 1_000_000).sum();
         dry + self.propellant_kg() + self.hold.loaded_kg(self.stores())
@@ -402,34 +421,6 @@ impl<'a> Game<'a> {
         self.place = Place::At(body.key.clone(), Stay::Hold { position, next });
     }
 
-    /// Brûle, à leur date, les kilogrammes qui tiennent le vaisseau immobile jusqu'à `date`.
-    fn keep_still(
-        &mut self,
-        date: SimTime,
-        due: &mut Vec<(SimTime, AppointmentId)>,
-    ) -> Result<Option<(SimTime, Fact)>, FlightError> {
-        while let Place::At(key, Stay::Hold { position, next }) = &self.place {
-            let (body, position) = (self.body(key)?, *position);
-            let next = (*next).max(self.soon());
-            if next > date {
-                break;
-            }
-            self.run(SimTime(next.0 - 1), due)?;
-            let left = self.propellant_kg();
-            if left > 0 {
-                self.burn(next, 1)?;
-            }
-            self.run(next, due)?;
-            // Le dernier kilogramme sert à se mettre en orbite, pour ne pas tomber.
-            if left <= 1 {
-                self.enter_orbit(body, circular(body, position));
-                return Ok(Some((next, Fact::Orbiting(body.key.clone()))));
-            }
-            self.settle(body, position);
-        }
-        Ok(None)
-    }
-
     /// Charge un matériau du quai.
     ///
     /// # Errors
@@ -467,7 +458,7 @@ impl<'a> Game<'a> {
     fn carry(&mut self, (line, to): Move) -> Result<(), FlightError> {
         let date = self.soon();
         self.engine.submit(date, Command::Transfer(line, to))?;
-        self.run(date, &mut Vec::new())
+        self.reach(date)
     }
 
     /// Première date où le moteur accepte une commande.
@@ -475,17 +466,17 @@ impl<'a> Game<'a> {
         SimTime(self.now().0.saturating_add(1))
     }
 
-    /// Avance le moteur et note les rendez-vous échus. Rend le premier refus d'un transport.
-    fn run(&mut self, date: SimTime, due: &mut Vec<(SimTime, AppointmentId)>) -> Result<(), FlightError> {
-        let mut refusal = None;
+    /// Avance le moteur et note les rendez-vous et les trajets finis. Garde le premier refus d'un transport.
+    fn run(&mut self, date: SimTime, seen: &mut Seen) -> Result<(), FlightError> {
         self.engine.run_until(date, |date, event| match event {
-            Event::Due(id) => due.push((date, id)),
+            Event::Due(id) => seen.due.push((date, id)),
+            Event::Finished(_) => seen.trips += 1,
             Event::Refused(_, cause) => {
-                refusal.get_or_insert(cause);
+                seen.refusal.get_or_insert(cause);
             }
             _ => {}
         })?;
-        refusal.map_or(Ok(()), |cause| Err(CargoError::from(cause).into()))
+        Ok(())
     }
 
     fn at_dock(&self) -> Result<(), FlightError> {
@@ -536,6 +527,9 @@ impl<'a> Game<'a> {
             return Err(FlightError::Stale);
         }
         plan.check()?;
+        if matches!(self.robot.task(), Task::Mining(_)) {
+            return Err(FlightError::RobotOut);
+        }
         let mut booked = Vec::new();
         for date in [plan.cutoff, plan.ignition, plan.arrival] {
             match self.engine.schedule(date) {
@@ -551,6 +545,8 @@ impl<'a> Game<'a> {
         let [cutoff, ignition, arrival] = booked[..] else {
             return Err(FlightError::Unreachable);
         };
+        // Le robot à bord ne retournera pas au gisement que le vaisseau quitte.
+        self.robot.recall(self.now());
         let burning = self.burning_kg();
         if burning > 0 {
             let date = self.soon();
@@ -583,28 +579,141 @@ impl<'a> Game<'a> {
     /// # Errors
     /// Rend le refus du moteur, par exemple pour une date passée.
     pub fn advance_to(&mut self, date: SimTime) -> Result<Vec<(SimTime, Fact)>, FlightError> {
-        let mut due = Vec::new();
-        // Chaque poussée finie quitte le réservoir à sa date exacte, quel que soit le rythme des appels.
-        let ends = self.flight().map_or([(date, 0); 2], |plan| {
-            [(plan.cutoff, plan.used_kg[0]), (plan.arrival, plan.used_kg[1])]
-        });
-        for (end, used) in ends {
-            if used > 0 && end > self.now() && end <= date {
-                self.run(SimTime(end.0 - 1), &mut due)?;
-                self.burn(end, used)?;
+        self.reach(date)?;
+        Ok(std::mem::take(&mut self.facts))
+    }
+
+    /// Avance d'une date importante à la suivante : le résultat ne dépend pas du rythme des appels.
+    fn reach(&mut self, date: SimTime) -> Result<(), FlightError> {
+        while let Some(next) = self.next_date().filter(|next| *next < date) {
+            self.step(next)?;
+        }
+        self.step(date)
+    }
+
+    /// Prochaine date où le jeu doit agir, après la date actuelle.
+    fn next_date(&self) -> Option<SimTime> {
+        let now = self.now();
+        let ship = match &self.place {
+            Place::Flying(flight) => [flight.plan.cutoff, flight.plan.arrival]
+                .into_iter()
+                .find(|date| *date > now),
+            Place::At(_, Stay::Hold { next, .. }) => Some((*next).max(self.soon())),
+            Place::At(_, Stay::Orbit { .. }) => None,
+        };
+        let robot = self.robot.next_date(self.engine());
+        [ship, robot].into_iter().flatten().min()
+    }
+
+    /// Avance jusqu'à `date`, sans date importante entre les deux, puis applique ce qui s'y passe.
+    fn step(&mut self, date: SimTime) -> Result<(), FlightError> {
+        let mut seen = Seen::default();
+        // Une poussée finie, ou un kilogramme brûlé sur place, quitte le réservoir à sa date exacte.
+        let holding = match &self.place {
+            Place::At(key, Stay::Hold { position, next }) if (*next).max(self.soon()) <= date => {
+                Some((self.body(key)?, *position, self.propellant_kg()))
+            }
+            _ => None,
+        };
+        let burnt = match &self.place {
+            Place::Flying(flight) if date > self.now() => {
+                let plan = &flight.plan;
+                let ends = [(plan.cutoff, plan.used_kg[0]), (plan.arrival, plan.used_kg[1])];
+                ends.into_iter()
+                    .filter(|(end, _)| *end == date)
+                    .map(|(_, used)| used)
+                    .sum()
+            }
+            _ => holding.map_or(0, |(.., left)| left.min(1)),
+        };
+        if burnt > 0 {
+            self.run(SimTime(date.0 - 1), &mut seen)?;
+            self.burn(date, burnt)?;
+        }
+        self.run(date, &mut seen)?;
+        self.follow(std::mem::take(&mut seen.due))?;
+        if let Some((body, position, left)) = holding {
+            // Le dernier kilogramme sert à se mettre en orbite, pour ne pas tomber.
+            if left <= 1 {
+                self.enter_orbit(body, circular(body, position));
+                self.facts.push((date, Fact::Orbiting(body.key.clone())));
+            } else {
+                self.settle(body, position);
             }
         }
-        // Le vaisseau tient sa position dès l'arrivée, même au milieu de cette avance.
-        let arrival = self.flight().map(|plan| plan.arrival);
-        if let Some(arrival) = arrival.filter(|arrival| *arrival <= date) {
-            self.run(arrival, &mut due)?;
-        } else if arrival.is_some() {
-            self.run(date, &mut due)?;
+        let mut news = Vec::new();
+        let order = self.robot.update(self.engine.engine(), seen.trips, &mut news);
+        self.facts
+            .extend(news.into_iter().map(|news| (date, Fact::Robot(news))));
+        self.order(order)?;
+        seen.refusal
+            .map_or(Ok(()), |cause| Err(CargoError::from(cause).into()))
+    }
+
+    /// Transmet au moteur le nombre de trajets à faire.
+    fn order(&mut self, order: Option<Order>) -> Result<(), FlightError> {
+        if let Some((machine, trips)) = order {
+            let cycles = Some(trips);
+            self.engine
+                .submit(self.soon(), Command::SetCycles { machine, cycles })?;
         }
-        let mut facts = self.follow(std::mem::take(&mut due))?;
-        facts.extend(self.keep_still(date, &mut due)?);
-        self.run(date, &mut due)?;
-        Ok(facts)
+        Ok(())
+    }
+
+    /// Robot minier du vaisseau.
+    #[must_use]
+    pub fn robot(&self) -> &Robot<'a> {
+        &self.robot
+    }
+
+    /// Ce qu'un robot peut encore extraire au lieu actuel : matériau et masse en kilogrammes.
+    #[must_use]
+    pub fn deposits(&self) -> Vec<(&str, u64)> {
+        let here = self.location();
+        let sites = self
+            .robot
+            .sites
+            .iter()
+            .filter(|site| here == Some(site.body.as_str()));
+        sites
+            .map(|site| {
+                let stock = self.stores().balance(site.inventory, site.resource);
+                let total = stock.map_or(0, |stock| stock.total);
+                (site.material.as_str(), total * site.unit_mg / 1_000_000)
+            })
+            .collect()
+    }
+
+    /// Envoie le robot extraire un matériau, jusqu'à ce que la soute soit pleine. En charge ou en entretien, il
+    /// partira ensuite.
+    ///
+    /// # Errors
+    /// Refuse un matériau absent de ce lieu, un robot déjà dehors ou en panne.
+    pub fn mine(&mut self, material: &str) -> Result<(), FlightError> {
+        let here = self.location();
+        let found = |site: &Site| here == Some(site.body.as_str()) && site.material == material;
+        let site = self
+            .robot
+            .sites
+            .iter()
+            .position(found)
+            .ok_or(FlightError::NoDeposit)?;
+        let order = self.robot.send(site, self.now())?;
+        self.order(order)
+    }
+
+    /// Rappelle le robot : il finit son trajet, puis reste à bord.
+    ///
+    /// # Errors
+    /// Rend le refus du moteur.
+    pub fn recall(&mut self) -> Result<(), FlightError> {
+        let order = self.robot.recall(self.now());
+        self.order(order)
+    }
+
+    /// Programme l'entretien du robot, ou sa réparation s'il est en panne. Une date passée vaut tout de suite.
+    pub fn service_robot(&mut self, date: SimTime) {
+        self.robot.plan_service(date.max(self.soon()));
     }
 
     /// Avance du temps réel écoulé, multiplié par la vitesse choisie.
@@ -622,8 +731,7 @@ impl<'a> Game<'a> {
     }
 
     /// Applique les rendez-vous échus au vol en cours.
-    fn follow(&mut self, due: Vec<(SimTime, AppointmentId)>) -> Result<Vec<(SimTime, Fact)>, FlightError> {
-        let mut facts = Vec::new();
+    fn follow(&mut self, due: Vec<(SimTime, AppointmentId)>) -> Result<(), FlightError> {
         for (date, id) in due {
             let Place::Flying(flight) = &self.place else {
                 continue;
@@ -631,17 +739,17 @@ impl<'a> Game<'a> {
             if id == flight.cutoff {
                 // Sans phase balistique, le freinage suit aussitôt.
                 if flight.plan.cutoff < flight.plan.ignition {
-                    facts.push((date, Fact::Cutoff));
+                    self.facts.push((date, Fact::Cutoff));
                 }
             } else if id == flight.ignition {
-                facts.push((date, Fact::Ignition));
+                self.facts.push((date, Fact::Ignition));
             } else if id == flight.arrival {
                 let (target, parking) = (flight.plan.target.clone(), flight.plan.parking);
                 self.settle(self.body(&target)?, parking);
-                facts.push((date, Fact::Arrived(target)));
+                self.facts.push((date, Fact::Arrived(target)));
             }
         }
-        Ok(facts)
+        Ok(())
     }
 }
 

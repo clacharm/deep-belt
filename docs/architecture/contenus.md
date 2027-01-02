@@ -67,6 +67,10 @@ Tous les champs sont obligatoires et un champ inconnu est refusé.
 | `content/engines/` | exhaust_m_s | Vitesse d’éjection : plus elle est grande, moins le moteur consomme |
 | `content/tanks/` | propellant_kg | Propergol contenu dans le réservoir plein |
 | `content/couches/` | sustained_milli_g | Accélération supportée longtemps, en millièmes de la pesanteur terrestre |
+| `content/robots/` | load_kg, trip_minutes | Minerai rapporté par trajet, et durée d’un aller-retour |
+| `content/robots/` | battery_trips, charge_minutes | Trajets avec une batterie pleine, et durée d’une recharge complète |
+| `content/robots/` | trips_before_failure | Trajets entre deux entretiens. Au-delà, le robot est en panne |
+| `content/robots/` | service_minutes, repair_minutes | Durée de l’entretien, et de la réparation après une panne |
 
 Le propergol est le matériau `space:propellant`, compté au kilogramme. Cet identifiant est réservé par le jeu.
 
@@ -85,6 +89,7 @@ velocity_m_s = [0, 18_124, 0]
 radius_m = 250
 parking_m = 900
 density_kg_m3 = 300
+deposits = [{ material = "space:ice", mass_kg = 30_000 }]
 ```
 
 | Propriété | Règle de lecture |
@@ -95,6 +100,7 @@ density_kg_m3 = 300
 | radius_m | Rayon du lieu |
 | parking_m | Distance entre le centre et un vaisseau à l’arrêt, supérieure à `radius_m` |
 | density_kg_m3 | Densité moyenne. Avec le rayon, elle donne la gravité du lieu, donc la vitesse de ses orbites |
+| deposits | Ce qu’un robot peut extraire, liste vide admise. Chaque matériau une fois, masse strictement positive |
 
 Position et vitesse suffisent à définir l’orbite. Une description par éléments orbitaux pourra s’ajouter.
 

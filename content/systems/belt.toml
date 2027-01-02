@@ -14,6 +14,7 @@ radius_m = 250
 parking_m = 900
 # Une station est surtout faite de vide.
 density_kg_m3 = 300
+deposits = []
 
 [[bodies]]
 id = "space:lot_7"
@@ -23,3 +24,8 @@ velocity_m_s = [-400, 17_950, 20]
 radius_m = 600
 parking_m = 1_800
 density_kg_m3 = 2_500
+# Ce qu'un robot peut atteindre, pas la masse totale de l'astéroïde.
+deposits = [
+    { material = "space:iron_ore", mass_kg = 400_000 },
+    { material = "space:ice", mass_kg = 30_000 },
+]

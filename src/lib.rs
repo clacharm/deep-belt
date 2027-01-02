@@ -6,6 +6,7 @@ pub mod flight;
 pub mod game;
 pub mod navigation;
 mod reader;
+pub mod robot;
 pub mod scenario;
 pub mod system;
 pub mod texts;

@@ -30,6 +30,7 @@ use deep_belt::{
     equipment::STANDARD_GRAVITY,
     flight::FlightError,
     game::{Fact, Game, seconds},
+    robot::Task,
     system::{BodyKind, norm},
     texts,
 };
@@ -81,6 +82,8 @@ struct Session {
     /// Angles de la caméra autour du vaisseau.
     orbit: Vec2,
     computer: Computer,
+    /// Matériau choisi parmi ceux du lieu.
+    ore: usize,
 }
 
 impl Session {
@@ -219,6 +222,81 @@ impl Session {
         }
     }
 
+    /// Matériau que le robot irait extraire ici, et masse restante en kilogrammes.
+    fn ore(&self) -> Option<(String, u64)> {
+        let deposits = self.game.deposits();
+        let index = self.ore.checked_rem(deposits.len())?;
+        deposits.get(index).map(|(key, left)| ((*key).to_owned(), *left))
+    }
+
+    /// Envoie le robot au travail, ou le rappelle.
+    fn toggle_robot(&mut self) {
+        let (result, text) = if self.game.robot().site().is_some() {
+            (self.game.recall(), self.say("client.recalled", &[]))
+        } else {
+            let ore = self.ore().map(|(key, _)| key).unwrap_or_default();
+            let name = self.say(&ore, &[]);
+            (
+                self.game.mine(&ore),
+                self.say("client.sent", &[("material", &name)]),
+            )
+        };
+        match result {
+            Ok(()) => self.announce(text),
+            Err(error) => self.refuse(&error),
+        }
+    }
+
+    /// Lignes du tableau de bord sur la soute et le robot.
+    fn robot_lines(&self) -> Vec<String> {
+        let (game, robot) = (&self.game, self.game.robot());
+        let loaded = game.hold().loaded_kg(game.stores());
+        let full = game.hold().capacity_kg(game.stores());
+        let left = |until| view::clock(seconds(until) - seconds(game.now()));
+        let task = match robot.task() {
+            _ if robot.is_broken() && robot.service_date().is_none() && robot.task() == Task::Idle => {
+                self.say("robot.broken", &[])
+            }
+            Task::Idle => self.say("client.robot_idle", &[]),
+            Task::Mining(_) => {
+                let material = robot.site().map_or("", |site| &site.material);
+                let name = self.say(material, &[]);
+                self.say("client.robot_mining", &[("material", &name)])
+            }
+            Task::Charging(until, _) => self.say("client.robot_charging", &[("time", &left(until))]),
+            Task::Servicing(until, _) => self.say("client.robot_servicing", &[("time", &left(until))]),
+        };
+        let mut lines = vec![
+            self.say("client.hold", &[("loaded", &loaded), ("full", &full)]),
+            self.say(
+                "client.robot",
+                &[
+                    ("task", &task),
+                    ("charge", &robot.charge()),
+                    ("battery", &robot.model.battery_trips),
+                    ("wear", &robot.wear()),
+                    ("limit", &robot.model.trips_before_failure),
+                ],
+            ),
+        ];
+        if let Some((ore, left)) = self.ore() {
+            let name = self.say(&ore, &[]);
+            lines.push(self.say("client.ore", &[("material", &name), ("left", &left)]));
+        }
+        lines
+    }
+
+    /// Place du robot par rapport au vaisseau, dans la scène, quand il est dehors.
+    fn robot_place(&self) -> Option<Vec3> {
+        let (since, until) = self.game.robot().trip(self.game.engine())?;
+        let (body, ship) = self.game.ship_state().ok()?;
+        let part = (seconds(self.game.now()) - seconds(since)) / (seconds(until) - seconds(since));
+        // Un quart du temps pour aller, autant pour revenir, le reste au sol.
+        let away = (part.min(1.0 - part) * 4.0).clamp(0.0, 1.0);
+        let ground = 1.0 - body.radius_m as f64 / norm(ship.position);
+        Some((-to_scene(ship.position) * ground * away).as_vec3())
+    }
+
     fn refuel(&mut self) {
         match self.game.refuel() {
             Ok(added) => {
@@ -323,7 +401,7 @@ fn main() -> ExitCode {
         .add_systems(Startup, build)
         .add_systems(
             Update,
-            (orders, advance, arrange, aim, draw_chart, read_out).chain(),
+            (orders, advance, arrange, aim, draw_chart, draw_robot, read_out).chain(),
         );
     match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
@@ -370,6 +448,7 @@ fn session(arguments: &Arguments) -> Result<Session, String> {
         message: (String::new(), 0.0),
         orbit: Vec2::ZERO,
         computer: Computer::new(),
+        ore: 0,
     };
     if session.game.location() == Some(session.target_key()) {
         session.next_target(true);
@@ -531,6 +610,20 @@ fn orders(
     } else if keys.just_pressed(Key::ArrowLeft) {
         session.change_distance(false);
     }
+    if session.view != View::Computer {
+        if letter("m", "M") {
+            session.toggle_robot();
+        }
+        if letter("g", "G") {
+            session.ore += 1;
+        }
+        if letter("e", "E") {
+            let now = session.game.now();
+            session.game.service_robot(now);
+            let text = session.say("client.service", &[]);
+            session.announce(text);
+        }
+    }
     if letter("r", "R") {
         session.refuel();
     }
@@ -586,6 +679,7 @@ fn advance(mut session: ResMut<Session>, time: Res<Time>) {
                         }
                         session.say("client.arrived", &[("place", &name)])
                     }
+                    Fact::Robot(news) => session.say(news.key(), &[]),
                     Fact::Orbiting(_) => session.say("client.forced_orbit", &[]),
                 };
                 session.announce(text);
@@ -746,6 +840,21 @@ fn draw_chart(session: Res<Session>, mut gizmos: Gizmos) {
     gizmos.sphere(chart.ship, 1.0, Color::srgb(1.0, 0.8, 0.35));
 }
 
+/// Dessine les feux du robot. À cette distance, il est trop petit pour que sa forme se voie.
+fn draw_robot(session: Res<Session>, mut gizmos: Gizmos) {
+    if session.view == View::Computer {
+        return;
+    }
+    let Some(place) = session.robot_place() else {
+        return;
+    };
+    let bright = Color::linear_rgb(6.0, 3.5, 0.6);
+    for radius in [2.0, 4.0, 6.0] {
+        gizmos.sphere(place, radius, bright);
+    }
+    gizmos.line(Vec3::ZERO, place, Color::srgba(0.9, 0.6, 0.2, 0.25));
+}
+
 /// Textes : tableau de bord, noms des lieux, aide et message.
 fn read_out(
     session: Res<Session>,
@@ -836,6 +945,7 @@ fn read_out(
     }
     let (left, full) = (game.propellant_kg(), game.tank_kg());
     lines.push(session.say("client.propellant", &[("left", &left), ("full", &full)]));
+    lines.extend(session.robot_lines());
     let rate = if session.paused {
         session.say("client.paused", &[])
     } else {
