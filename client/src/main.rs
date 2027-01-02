@@ -7,6 +7,7 @@
 #![allow(clippy::type_complexity)]
 
 mod capture;
+mod computer;
 mod models;
 mod view;
 
@@ -14,7 +15,10 @@ use std::{num::NonZeroU32, path::PathBuf, process::ExitCode};
 
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
-    input::{keyboard::Key, mouse::AccumulatedMouseMotion},
+    input::{
+        keyboard::Key,
+        mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
+    },
     math::DVec3,
     post_process::bloom::Bloom,
     prelude::*,
@@ -23,16 +27,15 @@ use bevy::{
 use clap::Parser;
 use deep_belt::{
     content::{Content, Sources},
-    flight::{FlightError, Goal, Plan},
+    equipment::STANDARD_GRAVITY,
+    flight::FlightError,
     game::{Fact, Game, seconds},
     system::BodyKind,
     texts,
 };
-use simwright::{
-    engine::SimTime,
-    localization::{Translations, requested_language},
-};
+use simwright::localization::{Translations, requested_language};
 
+use computer::{Chart, Computer, ROWS, Row, limit_key};
 use models::{Flame, Workshop};
 use view::{SPEEDS, to_scene};
 
@@ -58,7 +61,8 @@ enum View {
     /// Derrière le vaisseau, qui est légèrement devant.
     Chase,
     Cockpit,
-    Map,
+    /// Écran du calculateur de vol.
+    Computer,
 }
 
 /// La partie et les choix d'affichage du joueur.
@@ -76,9 +80,7 @@ struct Session {
     message: (String, f32),
     /// Angles de la caméra autour du vaisseau.
     orbit: Vec2,
-    /// Vol que donnerait un départ immédiat, recalculé deux fois par seconde.
-    proposal: Option<Plan>,
-    proposal_age: f32,
+    computer: Computer,
 }
 
 impl Session {
@@ -88,6 +90,14 @@ impl Session {
 
     fn announce(&mut self, text: String) {
         self.message = (text, 4.0);
+    }
+
+    fn shown_message(&self) -> String {
+        if self.message.1 > 0.0 {
+            self.message.0.clone()
+        } else {
+            String::new()
+        }
     }
 
     fn target_key(&self) -> &str {
@@ -103,20 +113,69 @@ impl Session {
     }
 
     /// Choisit un autre lieu que celui où est le vaisseau.
-    fn next_target(&mut self) {
+    fn next_target(&mut self, forward: bool) {
         let count = self.game.system().bodies.len();
         for _ in 0..count {
-            self.target = (self.target + 1) % count;
+            self.target = (self.target + if forward { 1 } else { count - 1 }) % count;
             if self.game.location() != Some(self.target_key()) {
                 break;
             }
         }
     }
 
+    /// Recalcule le vol préparé à partir de maintenant.
+    fn solve(&mut self) {
+        let target = self.target_key().to_owned();
+        self.computer.solve(&self.game, &target);
+    }
+
+    fn open_computer(&mut self) {
+        self.view = View::Computer;
+        let target = self.target_key();
+        // Une autre destination que celle du vol en cours : le joueur prépare déjà la suite.
+        self.computer.editing = self.game.flight().is_none_or(|plan| plan.target != target);
+        self.computer.shown = 0;
+        self.solve();
+    }
+
+    /// Le temps s'arrête tant que le joueur prépare un vol.
+    fn is_planning(&self) -> bool {
+        self.view == View::Computer && self.computer.editing
+    }
+
+    /// Touches propres au calculateur.
+    fn use_computer(&mut self, keys: &ButtonInput<Key>, scroll: f32) {
+        if keys.just_pressed(Key::ArrowDown) {
+            self.computer.row = (self.computer.row + 1) % ROWS.len();
+        }
+        if keys.just_pressed(Key::ArrowUp) {
+            self.computer.row = (self.computer.row + ROWS.len() - 1) % ROWS.len();
+        }
+        for (key, forward) in [(Key::ArrowLeft, false), (Key::ArrowRight, true)] {
+            if !keys.just_pressed(key) {
+                continue;
+            }
+            self.computer.editing = true;
+            if ROWS[self.computer.row] == Row::Target {
+                self.next_target(forward);
+                self.solve();
+            } else if self.computer.adjust(forward) {
+                self.solve();
+            }
+        }
+        self.computer.zoom = (self.computer.zoom * (scroll * 0.1).exp()).clamp(0.5, 2.0e4);
+    }
+
+    /// Lance le vol préparé, puis revient au poste de pilotage si l'on était au calculateur.
     fn depart(&mut self) {
-        let found = self.game.automatic(self.target_key(), Goal::Time);
-        match found.and_then(|(_, plan)| self.game.depart(plan)) {
+        self.solve();
+        let plan = self.computer.plan.clone();
+        match plan.and_then(|plan| self.game.depart(plan)) {
             Ok(()) => {
+                if self.view == View::Computer {
+                    self.view = View::Cockpit;
+                }
+                self.computer.editing = false;
                 let name = self.say(self.target_key(), &[]);
                 let text = self.say("client.departed", &[("place", &name)]);
                 self.announce(text);
@@ -226,7 +285,7 @@ fn main() -> ExitCode {
         .add_systems(Startup, build)
         .add_systems(
             Update,
-            (orders, advance, propose, arrange, aim, draw_map, read_out).chain(),
+            (orders, advance, arrange, aim, draw_chart, read_out).chain(),
         );
     match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
@@ -272,11 +331,10 @@ fn session(arguments: &Arguments) -> Result<Session, String> {
         view: View::Chase,
         message: (String::new(), 0.0),
         orbit: Vec2::ZERO,
-        proposal: None,
-        proposal_age: f32::INFINITY,
+        computer: Computer::new(),
     };
     if session.game.location() == Some(session.target_key()) {
-        session.next_target();
+        session.next_target(true);
     }
     Ok(session)
 }
@@ -404,6 +462,7 @@ fn orders(
     keys: Res<ButtonInput<Key>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let letter = |lower: &str, upper: &str| {
@@ -413,7 +472,9 @@ fn orders(
         exit.write(AppExit::Success);
     }
     if keys.just_pressed(Key::Tab) {
-        session.next_target();
+        session.next_target(true);
+        session.computer.editing = true;
+        session.solve();
     }
     if keys.just_pressed(Key::Enter) {
         session.depart();
@@ -421,10 +482,11 @@ fn orders(
     if keys.just_pressed(Key::Space) {
         session.paused = !session.paused;
     }
-    if keys.just_pressed(Key::ArrowUp) {
+    if session.view == View::Computer {
+        session.use_computer(&keys, scroll.delta.y);
+    } else if keys.just_pressed(Key::ArrowUp) {
         session.speed = (session.speed + 1).min(SPEEDS.len() - 1);
-    }
-    if keys.just_pressed(Key::ArrowDown) {
+    } else if keys.just_pressed(Key::ArrowDown) {
         session.speed = session.speed.saturating_sub(1);
     }
     if letter("r", "R") {
@@ -438,12 +500,16 @@ fn orders(
         };
         session.orbit = Vec2::ZERO;
     }
-    if letter("m", "M") {
-        session.view = if session.view == View::Map {
-            View::Chase
+    if letter("c", "C") {
+        if session.view == View::Computer {
+            session.view = View::Cockpit;
         } else {
-            View::Map
-        };
+            session.open_computer();
+        }
+    }
+    if letter("o", "O") {
+        session.computer.framing = session.computer.framing.next();
+        session.computer.zoom = 1.0;
     }
     if buttons.pressed(MouseButton::Left) {
         session.orbit -= motion.delta * 0.005;
@@ -451,23 +517,10 @@ fn orders(
     }
 }
 
-/// Prépare le vol montré sur la carte tant que le vaisseau est à l'arrêt.
-fn propose(mut session: ResMut<Session>, time: Res<Time>) {
-    session.proposal_age += time.delta_secs();
-    if session.view != View::Map || session.game.flight().is_some() {
-        session.proposal = None;
-        session.proposal_age = f32::INFINITY;
-    } else if session.proposal_age > 0.5 {
-        let found = session.game.automatic(session.target_key(), Goal::Time);
-        session.proposal = found.ok().map(|(_, plan)| plan);
-        session.proposal_age = 0.0;
-    }
-}
-
 /// Fait avancer la partie du temps réel écoulé.
 fn advance(mut session: ResMut<Session>, time: Res<Time>) {
     session.message.1 -= time.delta_secs();
-    if session.paused {
+    if session.paused || session.is_planning() {
         return;
     }
     let speed = NonZeroU32::new(session.current_speed()).unwrap_or(NonZeroU32::MIN);
@@ -479,7 +532,10 @@ fn advance(mut session: ResMut<Session>, time: Res<Time>) {
                     Fact::Ignition => session.say("client.ignition", &[]),
                     Fact::Arrived(place) => {
                         let name = session.say(&place, &[]);
-                        session.next_target();
+                        session.next_target(true);
+                        if session.view == View::Computer {
+                            session.open_computer();
+                        }
                         session.say("client.arrived", &[("place", &name)])
                     }
                 };
@@ -504,7 +560,7 @@ fn arrange(
     let Ok(positions) = session.places() else {
         return;
     };
-    let map = session.view == View::Map;
+    let map = session.view == View::Computer;
     let mut ahead = Vec3::NEG_Z;
     for (place, mut transform, mut visibility) in &mut places {
         let position = positions[place.0].0;
@@ -561,16 +617,19 @@ fn aim(
     session: Res<Session>,
     time: Res<Time>,
     mut camera: Single<&mut Transform, (With<Camera3d>, Without<Sky>)>,
-    mut sky: Single<&mut Transform, (With<Sky>, Without<Camera3d>)>,
+    sky: Single<(&mut Transform, &mut Visibility), (With<Sky>, Without<Camera3d>, Without<CockpitFrame>)>,
     mut cockpit: Single<&mut Visibility, With<CockpitFrame>>,
     mut ahead: Local<Option<Vec3>>,
 ) {
+    let (mut sky, mut stars) = sky.into_inner();
     cockpit.set_if_neq(shown(session.view == View::Cockpit));
-    if session.view == View::Map {
-        let map = Map::new(&session);
-        let height = map.reach * 1.5;
-        **camera = Transform::from_translation(map.centre + Vec3::new(0.0, height, height * 0.45))
-            .looking_at(map.centre, Vec3::Y);
+    stars.set_if_neq(shown(session.view != View::Computer));
+    if session.view == View::Computer {
+        // Le dessin se place à droite des réglages.
+        let centre = Vec3::new(-computer::REACH * 0.45, 0.0, 0.0);
+        let height = computer::REACH * 2.1;
+        **camera = Transform::from_translation(centre + Vec3::new(0.0, height, height * 0.25))
+            .looking_at(centre, Vec3::Y);
     } else {
         let Ok(positions) = session.places() else {
             return;
@@ -603,90 +662,39 @@ fn aim(
     sky.translation = camera.translation;
 }
 
-/// Carte autour du lieu de départ : une unité vaut 1 000 km.
-struct Map {
-    plan: Option<Plan>,
-    centre: Vec3,
-    reach: f32,
-    /// Lieux, puis vaisseau.
-    places: Vec<Vec3>,
-    ship: Vec3,
-}
-
-const MAP_SCALE: f64 = 1.0e-6;
-
-impl Map {
-    fn new(session: &Session) -> Self {
-        let game = &session.game;
-        // À l'arrêt, montrer le vol que donnerait un départ immédiat.
-        let plan = game.flight().cloned().or_else(|| session.proposal.clone());
-        let scaled = |position: DVec3| (position * MAP_SCALE).as_vec3();
-        let ship = game
-            .ship_state()
-            .map_or(Vec3::ZERO, |(_, state)| scaled(to_scene(state.position)));
-        let places: Vec<Vec3> = session
-            .places()
-            .unwrap_or_default()
-            .iter()
-            .map(|(position, _)| scaled(*position) + ship)
-            .collect();
-        let end = plan.as_ref().map_or(Vec3::ZERO, |plan| {
-            scaled(to_scene(plan.relative(plan.arrival).position))
-        });
-        let start = plan
-            .as_ref()
-            .map_or(Vec3::ZERO, |plan| scaled(to_scene(plan.start.position)));
-        Self {
-            centre: (start + end) / 2.0,
-            reach: start.distance(end).max(5.0) * 0.75,
-            plan,
-            places,
-            ship,
-        }
-    }
-}
-
-fn draw_map(session: Res<Session>, mut gizmos: Gizmos) {
-    if session.view != View::Map {
+/// Dessine le trajet et la grille du calculateur.
+fn draw_chart(session: Res<Session>, mut gizmos: Gizmos) {
+    if session.view != View::Computer {
         return;
     }
-    let map = Map::new(&session);
-    let size = map.reach * 0.02;
-    for place in &map.places {
-        gizmos.sphere(*place, size, Color::srgb(0.5, 0.8, 1.0));
+    let faint = Color::srgb(0.02, 0.07, 0.06);
+    for step in -12..=12 {
+        let (at, end) = (step as f32 * 20.0, 240.0);
+        let below = Vec3::NEG_Y * 20.0;
+        gizmos.line(
+            below + Vec3::new(at, 0.0, -end),
+            below + Vec3::new(at, 0.0, end),
+            faint,
+        );
+        gizmos.line(
+            below + Vec3::new(-end, 0.0, at),
+            below + Vec3::new(end, 0.0, at),
+            faint,
+        );
     }
-    gizmos.sphere(map.ship, size * 0.6, Color::srgb(1.0, 0.75, 0.3));
-    let Some(plan) = map.plan else {
-        return;
-    };
-    let steps = 96_u64;
-    let dates = (0..=steps).map(|step| {
-        let length = plan.arrival.0 - plan.departure.0;
-        SimTime(plan.departure.0 + length / steps * step)
-    });
-    let path = dates
-        .clone()
-        .map(|date| (to_scene(plan.relative(date).position) * MAP_SCALE).as_vec3());
-    // Orange sous poussée, gris en balistique.
-    let colours = dates.clone().map(|date| {
-        if plan.is_thrusting(date) {
-            Color::srgb(1.0, 0.65, 0.2)
-        } else {
-            Color::srgb(0.6, 0.65, 0.7)
-        }
-    });
-    gizmos.linestrip_gradient(path.zip(colours));
-    let system = session.game.system();
-    if let (Some(frame), Some(target)) = (system.body(&plan.frame), system.body(&plan.target)) {
-        let future = dates.map(|date| {
-            let (target, frame) = (
-                system.state(target, seconds(date)),
-                system.state(frame, seconds(date)),
-            );
-            ((to_scene(target.position) - to_scene(frame.position)) * MAP_SCALE).as_vec3()
-        });
-        gizmos.linestrip(future, Color::srgb(0.25, 0.45, 0.7));
+    let chart = Chart::new(&session.game, &session.computer);
+    for line in chart.lines {
+        gizmos.linestrip_gradient(line);
     }
+    for place in &chart.places {
+        gizmos.sphere(*place, 1.6, Color::srgb(0.4, 0.95, 0.8));
+    }
+    if let Some(meeting) = chart.meeting {
+        let red = Color::srgb(1.0, 0.35, 0.3);
+        gizmos.line(meeting - Vec3::X * 4.0, meeting + Vec3::X * 4.0, red);
+        gizmos.line(meeting - Vec3::Z * 4.0, meeting + Vec3::Z * 4.0, red);
+    }
+    gizmos.sphere(chart.ship, 1.0, Color::srgb(1.0, 0.8, 0.35));
 }
 
 /// Textes : tableau de bord, noms des lieux, aide et message.
@@ -705,7 +713,8 @@ fn read_out(
     let bodies = &game.system().bodies;
     let (camera, transform) = *camera;
     let eye = GlobalTransform::from(*transform);
-    let map = (session.view == View::Map).then(|| Map::new(&session));
+    let map = (session.view == View::Computer).then(|| Chart::new(&session.game, &session.computer));
+    let mut taken: Vec<Vec2> = Vec::new();
     for (label, mut text, mut node, mut visibility) in &mut labels {
         let position = places[label.0].0;
         let point = match &map {
@@ -717,17 +726,31 @@ fn read_out(
                 above.as_vec3().normalize_or_zero() * (above.length() as f32).min(1.0e6)
             }
         };
+        let far = map
+            .as_ref()
+            .map_or(position.length(), |map| map.distances[label.0]);
         let screen = camera.world_to_viewport(&eye, point).ok();
         visibility.set_if_neq(shown(screen.is_some()));
-        if let Some(screen) = screen {
+        if let Some(mut screen) = screen {
+            // Deux lieux confondus à cette échelle : écrire le second nom sous le premier.
+            while taken.iter().any(|other| other.distance(screen) < 34.0) {
+                screen.y += 36.0;
+            }
+            taken.push(screen);
             let name = session.say(&bodies[label.0].key, &[]);
-            let value = format!("+ {name}\n   {}", view::distance(position.length()));
+            let value = format!("+ {name}\n   {}", view::distance(far));
             text.set_if_neq(Text(value));
             node.left = px(screen.x - 5.0);
             node.top = px(screen.y - 10.0);
         }
     }
 
+    if map.is_some() {
+        panel.set_if_neq(Text(planning(&session)));
+        help.set_if_neq(Text(session.say("computer.help", &[])));
+        message.set_if_neq(Text(session.shown_message()));
+        return;
+    }
     let now = seconds(game.now());
     let mut lines = vec![match game.flight() {
         Some(plan) => {
@@ -768,10 +791,85 @@ fn read_out(
     }
     panel.set_if_neq(Text(lines.join("\n")));
     help.set_if_neq(Text(session.say("client.help", &[])));
-    let words = if session.message.1 > 0.0 {
-        session.message.0.clone()
-    } else {
-        String::new()
+    message.set_if_neq(Text(session.shown_message()));
+}
+
+/// Texte du calculateur : réglages, puis résultat.
+fn planning(session: &Session) -> String {
+    let (game, computer) = (&session.game, &session.computer);
+    let gravity = |acceleration: f64| format!("{:.4}", acceleration / STANDARD_GRAVITY);
+    let clock = |nanos: u64| view::clock(nanos as f64 / 1e9);
+    let plan = computer.displayed(game);
+    let mut lines = vec![
+        session.say("computer.title", &[]),
+        session.say(computer.framing.key(), &[]),
+        String::new(),
+    ];
+    if computer.editing {
+        for (index, row) in ROWS.iter().enumerate() {
+            let percent = |value: u32| format!("{value} %");
+            let (key, value) = match row {
+                Row::Target => ("computer.target", session.say(session.target_key(), &[])),
+                Row::Aim => ("computer.aim", session.say(computer.aim_key(), &[])),
+                Row::Longest => ("computer.longest", format!("{} h", computer.longest_h)),
+                Row::Acceleration => ("computer.acceleration", percent(computer.strength[0])),
+                Row::Braking => ("computer.braking", percent(computer.strength[1])),
+                Row::Coast => ("computer.coast", percent(computer.coast)),
+                Row::Shown => {
+                    let from = plan.map_or(0, |plan| plan.departure.0);
+                    ("computer.shown", clock(computer.date(game).0 - from))
+                }
+            };
+            let name = session.say(key, &[]);
+            lines.push(if index == computer.row {
+                format!(">  {name} :  < {value} >")
+            } else {
+                format!("    {name} :  {value}")
+            });
+        }
+    } else if let Some(plan) = plan {
+        let name = session.say(&plan.target, &[]);
+        lines.push(session.say("client.flying", &[("place", &name)]));
+        let left = clock(plan.arrival.0 - game.now().0);
+        lines.push(session.say("client.left", &[("time", &left)]));
+    }
+    lines.push(String::new());
+    let Some(plan) = plan else {
+        if let Err(error) = &computer.plan {
+            lines.push(session.say(error.key(), &[]));
+        }
+        return lines.join("\n");
     };
-    message.set_if_neq(Text(words));
+    let phases = [
+        ("computer.phase_burn", plan.cutoff.0 - plan.departure.0),
+        ("computer.phase_coast", plan.ignition.0 - plan.cutoff.0),
+        ("computer.phase_brake", plan.arrival.0 - plan.ignition.0),
+        ("computer.total", plan.arrival.0 - plan.departure.0),
+    ];
+    for (key, length) in phases {
+        lines.push(session.say(key, &[("time", &clock(length))]));
+    }
+    lines.push(String::new());
+    let speed = format!("{:.2}", plan.top_speed() / 1000.0);
+    lines.push(session.say("computer.speed", &[("speed", &speed)]));
+    for (key, index) in [("computer.peak_burn", 0), ("computer.peak_brake", 1)] {
+        let peak = gravity(deep_belt::system::norm(plan.burns[index]));
+        let limit = session.say(limit_key(plan.limits[index]), &[]);
+        lines.push(session.say(key, &[("peak", &peak), ("limit", &limit)]));
+    }
+    let (used, full) = (plan.total_kg(), plan.drive.propellant_kg);
+    lines.push(session.say("computer.used", &[("used", &used)]));
+    lines.push(match plan.check() {
+        Ok(()) => session.say("computer.left", &[("left", &(full - used))]),
+        Err(_) => session.say("computer.missing", &[("missing", &(used - full))]),
+    });
+    let cost = format!("{:.0}", plan.cost(game.prices()));
+    lines.push(session.say("computer.cost", &[("cost", &cost)]));
+    if let Some(quickest) = computer.quickest.as_ref().filter(|_| computer.editing) {
+        lines.push(String::new());
+        let time = clock(quickest.arrival.0 - quickest.departure.0);
+        let used = quickest.total_kg();
+        lines.push(session.say("computer.quickest", &[("time", &time), ("used", &used)]));
+    }
+    lines.join("\n")
 }

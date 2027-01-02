@@ -89,6 +89,13 @@ impl System {
         self.bodies.iter().find(|body| body.key == key)
     }
 
+    /// Durée d'un tour de `body` autour de l'étoile, en secondes.
+    #[must_use]
+    pub fn period(&self, body: &Body) -> f64 {
+        let axis = 1.0 / inverse_axis(body.epoch, self.star_mu);
+        std::f64::consts::TAU * (axis.powi(3) / self.star_mu).sqrt()
+    }
+
     /// État de `body` après `seconds`, par rapport à l'étoile.
     #[must_use]
     pub fn state(&self, body: &Body, seconds: f64) -> State {

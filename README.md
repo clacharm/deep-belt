@@ -28,9 +28,11 @@ Press Enter to leave Sillage for the asteroid Lot 7. The camera follows the ship
 | Space | Pause |
 | ↑ ↓ | Speed of time |
 | V | Cockpit or outside view |
-| M | Map of the trip |
+| C | Flight computer |
 | Mouse drag | Look around |
 | Esc | Quit |
+
+In the flight computer, time stops while you prepare a flight. ↑ ↓ choose a line and ← → change it: destination, goal, longest flight, thrust at departure and when braking, coasting, moment shown. O changes the view and the mouse wheel zooms. Enter departs and takes you back to the cockpit.
 
 On a computer with little memory, add `-j 2` to the command. On Linux, install `pkg-config` and `libfontconfig-dev` first.
 
