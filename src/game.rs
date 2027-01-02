@@ -13,10 +13,13 @@ use crate::{
     cargo::{self, CargoError, Hold, Move},
     content::{Content, Ship},
     equipment::{Couch, Engine as Motor, Tank},
-    flight::{Drive, FlightError, Goal, Plan, Route, Settings},
+    flight::{Drive, FlightError, Goal, Plan, Route, Settings, burnt},
     scenario::{Prices, Scenario},
-    system::{Body, State, System, Vector, scale},
+    system::{Body, BodyKind, State, System, Vector, cross, norm, propagate, scale},
 };
+
+/// Date d'un vaisseau amarré, qui ne brûle rien pour rester en place.
+const NEVER: SimTime = SimTime(u64::MAX);
 
 /// Secondes depuis la date zéro.
 #[must_use]
@@ -33,15 +36,28 @@ pub enum Fact {
     Ignition,
     /// Arrivée, avec l'identifiant du lieu.
     Arrived(String),
+    /// Réservoir presque vide : le vaisseau ne tient plus sa position et se met en orbite autour de ce lieu.
+    Orbiting(String),
 }
 
 /// Où est le vaisseau.
 #[derive(Debug)]
 enum Place {
-    /// À l'arrêt près d'un lieu, à cette distance de son centre.
-    At(String, Vector),
+    At(String, Stay),
     Flying(Box<Flight>),
 }
+
+/// Comment le vaisseau reste près d'un lieu. Positions par rapport au centre du lieu.
+#[derive(Debug, Clone, Copy)]
+enum Stay {
+    /// Immobile : le moteur compense la gravité, et brûle le prochain kilogramme à la date `next`.
+    Hold { position: Vector, next: SimTime },
+    /// Sur une orbite, moteur coupé.
+    Orbit { since: SimTime, start: State },
+}
+
+/// Part balistique d'un changement de distance : un long élan, pour peu de propergol.
+const LOCAL_COAST: f64 = 0.8;
 
 #[derive(Debug)]
 struct Flight {
@@ -138,7 +154,10 @@ impl<'a> Game<'a> {
             owed: (SimTime(0), 0),
             place: Place::At(
                 station.key.clone(),
-                scale([-1.0, 0.0, 0.0], station.parking_m as f64),
+                Stay::Hold {
+                    position: scale([-1.0, 0.0, 0.0], station.parking_m as f64),
+                    next: NEVER,
+                },
             ),
         })
     }
@@ -241,7 +260,7 @@ impl<'a> Game<'a> {
         self.prices
     }
 
-    /// Lieu où le vaisseau est à l'arrêt.
+    /// Lieu près duquel reste le vaisseau, immobile ou en orbite.
     #[must_use]
     pub fn location(&self) -> Option<&str> {
         match &self.place {
@@ -271,17 +290,144 @@ impl<'a> Game<'a> {
     /// Ne rend une erreur que si le lieu a disparu du système.
     pub fn ship_state(&self) -> Result<(&'a Body, State), FlightError> {
         let (key, state) = match &self.place {
-            Place::At(body, parking) => (
-                body,
-                State {
-                    position: *parking,
-                    velocity: [0.0; 3],
-                },
-            ),
+            Place::At(body, stay) => (body, stay_state(self.body(body)?, *stay, self.now())),
             Place::Flying(flight) => (&flight.plan.frame, flight.plan.relative(self.now())),
         };
-        let frame = self.system.body(key).ok_or(FlightError::UnknownBody)?;
-        Ok((frame, state))
+        Ok((self.body(key)?, state))
+    }
+
+    fn body(&self, key: &str) -> Result<&'a Body, FlightError> {
+        self.system.body(key).ok_or(FlightError::UnknownBody)
+    }
+
+    /// Durée d'un tour, en secondes, si le vaisseau est en orbite.
+    #[must_use]
+    pub fn orbit_period(&self) -> Option<f64> {
+        let Place::At(key, Stay::Orbit { start, .. }) = &self.place else {
+            return None;
+        };
+        let body = self.system.body(key)?;
+        // L'orbite est circulaire : sa vitesse est constante.
+        Some(std::f64::consts::TAU * norm(start.position).powi(3).sqrt() / body.mu.sqrt())
+    }
+
+    /// Lieu et état du vaisseau par rapport à lui. Refuse pendant un vol.
+    fn stay(&self) -> Result<(&'a Body, State), FlightError> {
+        if self.flight().is_some() {
+            return Err(FlightError::InFlight);
+        }
+        self.ship_state()
+    }
+
+    /// Se met en orbite circulaire, à la distance actuelle. Sans effet si le vaisseau y est déjà.
+    ///
+    /// La poussée dure quelques secondes : elle est comptée comme immédiate.
+    ///
+    /// # Errors
+    /// Refuse pendant un vol, trop loin du lieu, ou sans assez de propergol.
+    pub fn orbit(&mut self) -> Result<(), FlightError> {
+        let (body, state) = self.stay()?;
+        if self.orbit_period().is_some() {
+            return Ok(());
+        }
+        if norm(state.position) > self.system.reach(body) {
+            return Err(FlightError::Distance);
+        }
+        let start = circular(body, state.position);
+        self.push(norm(start.velocity))?;
+        self.enter_orbit(body, start);
+        Ok(())
+    }
+
+    /// Tient la position : s'arrête par rapport au lieu et compense sa gravité. Sans effet si c'est déjà le cas.
+    ///
+    /// # Errors
+    /// Refuse pendant un vol, ou sans assez de propergol.
+    pub fn hold_position(&mut self) -> Result<(), FlightError> {
+        let (body, state) = self.stay()?;
+        if self.orbit_period().is_none() {
+            return Ok(());
+        }
+        self.push(norm(state.velocity))?;
+        self.settle(body, state.position);
+        Ok(())
+    }
+
+    /// Calcule un vol vers une autre distance du même lieu, dans la même direction.
+    ///
+    /// # Errors
+    /// Refuse pendant un vol, ou une distance trop proche ou trop lointaine.
+    pub fn plan_distance(&self, distance_m: f64) -> Result<Plan, FlightError> {
+        let (body, start) = self.stay()?;
+        if !(body.parking_m as f64..=self.system.reach(body)).contains(&distance_m)
+            || (norm(start.position) - distance_m).abs() < 1.0
+        {
+            return Err(FlightError::Distance);
+        }
+        let settings = Settings {
+            coast: LOCAL_COAST,
+            ..Settings::default()
+        };
+        let drive = self.drive_state();
+        Route::new(self.system, body, body, start, self.now(), drive, distance_m)?.plan(&settings)
+    }
+
+    /// Brûle tout de suite le propergol d'un petit changement de vitesse, en m/s.
+    fn push(&mut self, change: f64) -> Result<(), FlightError> {
+        let exhaust = self.motor.exhaust_m_s as f64;
+        let needed_kg = burnt(self.mass_kg() as f64, exhaust, change).ceil() as u64;
+        let free_kg = self.propellant_kg();
+        if needed_kg > free_kg {
+            return Err(FlightError::Propellant { needed_kg, free_kg });
+        }
+        self.carry((Line::new(self.tank, self.propellant, needed_kg), self.exhaust))
+    }
+
+    fn enter_orbit(&mut self, body: &Body, start: State) {
+        let since = self.now();
+        self.place = Place::At(body.key.clone(), Stay::Orbit { since, start });
+    }
+
+    /// Immobilise le vaisseau près d'un lieu et prévoit le prochain kilogramme brûlé.
+    fn settle(&mut self, body: &Body, position: Vector) {
+        let distance = norm(position);
+        let moored = body.kind == BodyKind::Station && distance < body.parking_m as f64 + 1.0;
+        let next = if moored {
+            NEVER
+        } else {
+            let force = self.mass_kg() as f64 * body.mu / (distance * distance);
+            let wait = self.motor.exhaust_m_s as f64 / force * 1e9;
+            SimTime(self.now().0.saturating_add(wait as u64))
+        };
+        self.place = Place::At(body.key.clone(), Stay::Hold { position, next });
+    }
+
+    /// Brûle, à leur date, les kilogrammes qui tiennent le vaisseau immobile jusqu'à `date`.
+    fn keep_still(
+        &mut self,
+        date: SimTime,
+        due: &mut Vec<(SimTime, AppointmentId)>,
+    ) -> Result<Option<(SimTime, Fact)>, FlightError> {
+        while let Place::At(key, Stay::Hold { position, next }) = &self.place {
+            let (body, position) = (self.body(key)?, *position);
+            let next = (*next).max(self.soon());
+            if next > date {
+                break;
+            }
+            self.run(SimTime(next.0 - 1), due)?;
+            let left = self.propellant_kg();
+            if left > 0 {
+                self.burn(next, 1)?;
+            }
+            self.run(next, due)?;
+            // Le dernier kilogramme sert à se mettre en orbite, pour ne pas tomber.
+            if left <= 1 {
+                self.enter_orbit(body, circular(body, position));
+                return Ok(Some((next, Fact::Orbiting(body.key.clone()))));
+            }
+            self.settle(body, position);
+        }
+        Ok(None)
     }
 
     /// Charge un matériau du quai.
@@ -343,7 +489,8 @@ impl<'a> Game<'a> {
     }
 
     fn at_dock(&self) -> Result<(), FlightError> {
-        if self.location() == Some(self.station) {
+        // Loin du quai ou en orbite autour de la station, le vaisseau n'est plus amarré.
+        if matches!(&self.place, Place::At(key, Stay::Hold { next: NEVER, .. }) if key == self.station) {
             Ok(())
         } else {
             Err(FlightError::NotDocked)
@@ -374,7 +521,8 @@ impl<'a> Game<'a> {
             return Err(FlightError::SamePlace);
         }
         let (frame, start) = self.ship_state()?;
-        Route::new(self.system, frame, target, start, self.now(), self.drive_state())
+        let (drive, stop_m) = (self.drive_state(), target.parking_m as f64);
+        Route::new(self.system, frame, target, start, self.now(), drive, stop_m)
     }
 
     /// Suit un plan. Le vol en cours, s'il y en a un, est abandonné.
@@ -446,8 +594,17 @@ impl<'a> Game<'a> {
                 self.burn(end, used)?;
             }
         }
+        // Le vaisseau tient sa position dès l'arrivée, même au milieu de cette avance.
+        let arrival = self.flight().map(|plan| plan.arrival);
+        if let Some(arrival) = arrival.filter(|arrival| *arrival <= date) {
+            self.run(arrival, &mut due)?;
+        } else if arrival.is_some() {
+            self.run(date, &mut due)?;
+        }
+        let mut facts = self.follow(std::mem::take(&mut due))?;
+        facts.extend(self.keep_still(date, &mut due)?);
         self.run(date, &mut due)?;
-        Ok(self.follow(due))
+        Ok(facts)
     }
 
     /// Avance du temps réel écoulé, multiplié par la vitesse choisie.
@@ -465,7 +622,7 @@ impl<'a> Game<'a> {
     }
 
     /// Applique les rendez-vous échus au vol en cours.
-    fn follow(&mut self, due: Vec<(SimTime, AppointmentId)>) -> Vec<(SimTime, Fact)> {
+    fn follow(&mut self, due: Vec<(SimTime, AppointmentId)>) -> Result<Vec<(SimTime, Fact)>, FlightError> {
         let mut facts = Vec::new();
         for (date, id) in due {
             let Place::Flying(flight) = &self.place else {
@@ -480,10 +637,37 @@ impl<'a> Game<'a> {
                 facts.push((date, Fact::Ignition));
             } else if id == flight.arrival {
                 let (target, parking) = (flight.plan.target.clone(), flight.plan.parking);
-                facts.push((date, Fact::Arrived(target.clone())));
-                self.place = Place::At(target, parking);
+                self.settle(self.body(&target)?, parking);
+                facts.push((date, Fact::Arrived(target)));
             }
         }
-        facts
+        Ok(facts)
+    }
+}
+
+/// Orbite circulaire qui passe par `position`, dans le plan le plus proche de celui du système.
+fn circular(body: &Body, position: Vector) -> State {
+    let mut along = cross([0.0, 0.0, 1.0], position);
+    // Au-dessus d'un pôle, toutes les directions se valent.
+    if norm(along) < 1e-6 * norm(position) {
+        along = cross([1.0, 0.0, 0.0], position);
+    }
+    let speed = (body.mu / norm(position)).sqrt();
+    State {
+        position,
+        velocity: scale(along, speed / norm(along)),
+    }
+}
+
+/// État d'un vaisseau qui reste près de `body`.
+fn stay_state(body: &Body, stay: Stay, now: SimTime) -> State {
+    match stay {
+        Stay::Hold { position, .. } => State {
+            position,
+            velocity: [0.0; 3],
+        },
+        Stay::Orbit { since, start } => {
+            propagate(start, body.mu, seconds(SimTime(now.0.saturating_sub(since.0))))
+        }
     }
 }

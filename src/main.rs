@@ -10,6 +10,7 @@ use deep_belt::{
     flight::{FlightError, Goal},
     game::{self, Fact, Game},
     navigation::transfer,
+    system::norm,
     texts,
 };
 use simwright::{
@@ -44,6 +45,8 @@ enum Action {
         goal: Aim,
         #[arg(long, value_name = "H", default_value_t = 48.0)]
         within: f64,
+        #[arg(long)]
+        orbit: bool,
         #[arg(long, value_name = "ID", default_value = "space:first_trip")]
         scenario: String,
         #[arg(long, value_name = "DIR", default_value = "content")]
@@ -116,7 +119,7 @@ fn fly(
     content: &Content,
     scenario: &str,
     target: &str,
-    (aim, within): (Aim, f64),
+    (aim, within, orbit): (Aim, f64, bool),
     texts: &Translations,
     language: &str,
 ) -> Result<(), FlightError> {
@@ -178,8 +181,37 @@ fn fly(
                 "fly.arrived",
                 &[("hours", &date), ("place", &name(place))],
             ),
+            Fact::Orbiting(place) => texts.text(
+                language,
+                "fly.orbiting",
+                &[("hours", &date), ("place", &name(place))],
+            ),
         };
         println!("{line}");
+    }
+    if orbit {
+        let before = game.propellant_kg();
+        game.orbit()?;
+        let period = game.orbit_period().unwrap_or_default();
+        let state = game.ship_state()?.1;
+        let distance = format!("{:.0}", norm(state.position));
+        let speed = format!("{:.2}", norm(state.velocity));
+        game.advance_to(SimTime(game.now().0 + (period * 1e9) as u64))?;
+        println!(
+            "{}",
+            texts.text(
+                language,
+                "fly.orbit",
+                &[
+                    ("hours", &hours(game.now())),
+                    ("place", &to),
+                    ("distance", &distance),
+                    ("speed", &speed),
+                    ("period", &format!("{:.2}", period / 3600.0)),
+                    ("used", &(before - game.propellant_kg())),
+                ]
+            )
+        );
     }
     Ok(())
 }
@@ -245,6 +277,7 @@ fn main() -> ExitCode {
             scenario,
             goal,
             within,
+            orbit,
             ..
         } = action
         else {
@@ -255,7 +288,14 @@ fn main() -> ExitCode {
             eprintln!("{}", texts.text(language, "fly.unknown", &[("name", &scenario)]));
             return ExitCode::FAILURE;
         }
-        return match fly(&content, &scenario, &target, (goal, within), &texts, language) {
+        return match fly(
+            &content,
+            &scenario,
+            &target,
+            (goal, within, orbit),
+            &texts,
+            language,
+        ) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("{}", texts.text(language, error.key(), &[]));

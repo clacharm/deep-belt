@@ -22,6 +22,14 @@ pub(crate) fn sub(a: Vector, b: Vector) -> Vector {
     add(a, scale(b, -1.0))
 }
 
+pub(crate) fn cross(a: Vector, b: Vector) -> Vector {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
 /// Longueur d'un vecteur.
 #[must_use]
 pub fn norm(a: Vector) -> f64 {
@@ -70,9 +78,14 @@ pub struct Body {
     pub radius_m: u64,
     /// Distance entre le centre du lieu et un vaisseau à l'arrêt.
     pub parking_m: u64,
+    /// Paramètre gravitationnel du lieu, en m³/s², d'après sa taille et sa densité.
+    pub mu: f64,
     /// État à la date zéro, par rapport à l'étoile.
     pub epoch: State,
 }
+
+/// Constante de gravitation, en m³/(kg·s²).
+const GRAVITATION: f64 = 6.674_3e-11;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct System {
@@ -96,6 +109,13 @@ impl System {
         std::f64::consts::TAU * (axis.powi(3) / self.star_mu).sqrt()
     }
 
+    /// Plus grande distance, en mètres, où `body` retient un vaisseau malgré l'étoile : un tiers du rayon de Hill.
+    #[must_use]
+    pub fn reach(&self, body: &Body) -> f64 {
+        let axis = 1.0 / inverse_axis(body.epoch, self.star_mu);
+        axis * (body.mu / (3.0 * self.star_mu)).cbrt() / 3.0
+    }
+
     /// État de `body` après `seconds`, par rapport à l'étoile.
     #[must_use]
     pub fn state(&self, body: &Body, seconds: f64) -> State {
@@ -108,8 +128,8 @@ fn inverse_axis(state: State, mu: f64) -> f64 {
     2.0 / norm(state.position) - dot(state.velocity, state.velocity) / mu
 }
 
-/// Mouvement de Kepler autour de l'étoile, sur une orbite fermée.
-fn propagate(start: State, mu: f64, seconds: f64) -> State {
+/// Mouvement de Kepler autour d'un centre, sur une orbite fermée.
+pub(crate) fn propagate(start: State, mu: f64, seconds: f64) -> State {
     let axis = 1.0 / inverse_axis(start, mu);
     let radius = norm(start.position);
     let rate = (mu / axis.powi(3)).sqrt();
@@ -157,6 +177,7 @@ pub(crate) fn read(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Sys
         "velocity_m_s",
         "radius_m",
         "parking_m",
+        "density_kg_m3",
     ];
     for item in reader.list(&root, "bodies", &allowed) {
         let key = reader.read(&item, "id", "space:name", key);
@@ -173,12 +194,15 @@ pub(crate) fn read(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Sys
         let metres = "a positive whole number of metres";
         let radius = reader.read(&item, "radius_m", metres, positive);
         let parking = reader.read(&item, "parking_m", metres, positive);
+        let dense = "a positive whole number of kilograms per cubic metre";
+        let density = reader.read(&item, "density_kg_m3", dense, positive);
         let (Some((key, line)), Some((kind, _)), Some((position, _)), Some((velocity, moving))) =
             (key, kind, position, velocity)
         else {
             continue;
         };
-        let (Some((radius_m, _)), Some((parking_m, stop))) = (radius, parking) else {
+        let (Some((radius_m, _)), Some((parking_m, stop)), Some((density, _))) = (radius, parking, density)
+        else {
             continue;
         };
         if bodies.iter().any(|body| body.key == key) {
@@ -204,6 +228,7 @@ pub(crate) fn read(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Sys
             kind,
             radius_m,
             parking_m,
+            mu: GRAVITATION * density as f64 * std::f64::consts::PI * 4.0 / 3.0 * (radius_m as f64).powi(3),
             epoch,
         });
     }

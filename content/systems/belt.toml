@@ -12,6 +12,8 @@ position_km = [404_000_000, 0, 0]
 velocity_m_s = [0, 18_124, 0]
 radius_m = 250
 parking_m = 900
+# Une station est surtout faite de vide.
+density_kg_m3 = 300
 
 [[bodies]]
 id = "space:lot_7"
@@ -20,3 +22,4 @@ position_km = [404_060_000, 80_000, 9_000]
 velocity_m_s = [-400, 17_950, 20]
 radius_m = 600
 parking_m = 1_800
+density_kg_m3 = 2_500

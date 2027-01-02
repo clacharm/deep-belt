@@ -1,6 +1,6 @@
 # Pilotage assisté, équipage et robots
 
-Demandes de Cédric du 01/01/2027. **Livré** : le calcul du vol en trois phases, le propergol, la limite de l’équipage et les objectifs automatiques, dans la simulation et la commande `deep-belt fly`. Moteur, réservoir et couchettes sont des équipements décrits dans des fichiers. Le calculateur de la fenêtre règle le vol et le dessine. **Pas encore livré** : tout le reste, dont l’objectif « échéance » à part entière et les postes à bord. Les chiffres sont des valeurs d’essai, à externaliser dans les contenus.
+Demandes de Cédric du 01/01/2027. **Livré** : le calcul du vol en trois phases, le propergol, la limite de l’équipage et les objectifs automatiques, dans la simulation et la commande `deep-belt fly`. Moteur, réservoir et couchettes sont des équipements décrits dans des fichiers. Le calculateur de la fenêtre règle le vol et le dessine. Le pilote automatique tient la position, orbite et change de distance. **Pas encore livré** : tout le reste, dont l’objectif « échéance » à part entière et les postes à bord. Les chiffres sont des valeurs d’essai, à externaliser dans les contenus.
 
 ## Boucle de jeu
 
@@ -106,6 +106,14 @@ L’Écope actuelle accélère à 0,017 g à vide : ses couchettes ne la limiten
 | S’éloigner | Gagne une distance de sécurité | Distance atteinte |
 
 Autour d’un petit astéroïde, la gravité est très faible. Pour le Lot 7, avec 600 m de rayon et une densité supposée de 2 500 kg/m³, une orbite à 1 800 m du centre se parcourt à environ 0,3 m/s, en 11 heures. L’orbite ne consomme presque rien, mais elle est lente. Tenir la position ou tourner plus vite demande une poussée continue. La densité devient une propriété du lieu.
+
+**Choix de la première version :**
+
+- À l’arrivée, le vaisseau tient la position. Il brûle environ 5 kg par jour au Lot 7. Amarré à une station, il ne brûle rien.
+- Le dernier kilogramme de propergol sert à se mettre en orbite : un réservoir vide ne fait pas tomber le vaisseau.
+- L’orbite est circulaire, à la distance actuelle. La poussée pour y entrer dure quelques secondes et compte comme immédiate.
+- Changer de distance garde la même direction. La plus petite distance est celle d’arrêt, la plus grande un tiers du rayon de Hill, où l’étoile commence à perturber l’orbite.
+- « S’éloigner » est un changement de distance. La direction et une réserve de propergol ne se choisissent pas encore.
 
 Le joueur peut reprendre la main à tout moment. Chaque mode est un ordre de la simulation, identique dans la fenêtre et dans le terminal.
 

@@ -32,9 +32,11 @@ enum When {
     /// Secondes avant l'arrivée.
     Before(f64),
     Arrived,
+    /// Secondes après la fin du vol, en orbite.
+    Orbited(f64),
 }
 
-const SHOTS: [(&str, Shot, When); 11] = [
+const SHOTS: [(&str, Shot, When); 13] = [
     ("01-dock", Shot::Outside, When::Docked),
     (
         "02-computer",
@@ -58,6 +60,8 @@ const SHOTS: [(&str, Shot, When); 11] = [
     ("09-approach-cockpit", Shot::Cockpit, When::Before(120.0)),
     ("10-arrival", Shot::Outside, When::Arrived),
     ("11-arrival-cockpit", Shot::Cockpit, When::Arrived),
+    ("12-orbit", Shot::Orbit, When::Arrived),
+    ("13-orbit-later", Shot::Outside, When::Orbited(9_000.0)),
 ];
 
 /// Ce que montre une image.
@@ -69,11 +73,17 @@ enum Shot {
     Computer(Aim, Framing),
     /// Calculateur pendant un vol.
     Following,
+    /// Mise en orbite, vue de dehors.
+    Orbit,
 }
 
 fn show(session: &mut Session, shot: Shot) {
     match shot {
         Shot::Outside => session.view = View::Chase,
+        Shot::Orbit => {
+            session.view = View::Chase;
+            session.toggle_orbit();
+        }
         Shot::Cockpit => session.view = View::Cockpit,
         Shot::Following => {
             session.computer.framing = Framing::Transfer;
@@ -96,6 +106,8 @@ struct Capture {
     folder: PathBuf,
     shot: usize,
     frames: u32,
+    /// Date de la dernière image prise à l'arrêt, en secondes.
+    stopped: f64,
     picture: Handle<Image>,
 }
 
@@ -117,6 +129,7 @@ pub fn install(app: &mut App, folder: PathBuf) {
         folder,
         shot: 0,
         frames: 0,
+        stopped: 0.0,
         picture,
     })
     .add_systems(PostStartup, aim_at_picture)
@@ -142,7 +155,11 @@ fn run(
     };
     let now = seconds(session.game.now());
     let ready = match (when, session.game.flight()) {
-        (When::Docked, _) | (When::Arrived, None) => true,
+        (When::Docked, _) | (When::Arrived, None) => {
+            capture.stopped = now;
+            true
+        }
+        (When::Orbited(wait), _) => now - capture.stopped >= wait,
         (When::Arrived, Some(_)) => false,
         (When::After(wait), Some(plan)) => now - seconds(plan.departure) >= wait,
         (When::Before(left), Some(plan)) => seconds(plan.arrival) - now <= left,

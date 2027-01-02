@@ -29,6 +29,8 @@ Press Enter to leave Sillage for the asteroid Lot 7. The camera follows the ship
 | ↑ ↓ | Speed of time |
 | V | Cockpit or outside view |
 | C | Flight computer |
+| O | Orbit the place, or stop and hold position |
+| ← → | Halve or double the distance to the place |
 | Mouse drag | Look around |
 | Esc | Quit |
 

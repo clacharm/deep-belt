@@ -84,6 +84,7 @@ position_km = [404_000_000, 0, 0]
 velocity_m_s = [0, 18_124, 0]
 radius_m = 250
 parking_m = 900
+density_kg_m3 = 300
 ```
 
 | Propriété | Règle de lecture |
@@ -93,6 +94,7 @@ parking_m = 900
 | position_km, velocity_m_s | Trois entiers, par rapport à l’étoile, à la date zéro. L’orbite doit être fermée |
 | radius_m | Rayon du lieu |
 | parking_m | Distance entre le centre et un vaisseau à l’arrêt, supérieure à `radius_m` |
+| density_kg_m3 | Densité moyenne. Avec le rayon, elle donne la gravité du lieu, donc la vitesse de ses orbites |
 
 Position et vitesse suffisent à définir l’orbite. Une description par éléments orbitaux pourra s’ajouter.
 
