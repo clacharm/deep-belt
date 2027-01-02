@@ -7,7 +7,6 @@ use std::{collections::BTreeMap, fs, io, path::Path};
 
 use simwright::{
     content::{Catalog, Diagnostic, Problem, Resource},
-    resources::ResourceId,
     units::Mass,
 };
 
@@ -16,13 +15,6 @@ use crate::{
     scenario::{self, Scenario},
     system::{self, System},
 };
-
-/// Place en soute. Le jeu la définit lui-même : elle ne se trouve pas dans les fichiers de contenu.
-const CARGO_SPACE: &str = "space:cargo_space";
-const BUILT_IN: (&str, &str) = (
-    "<deep-belt>",
-    "schema_version = 1\n[[resources]]\nid = \"space:cargo_space\"\nunit = \"kilogram\"\nquantum_mg = 1_000_000\n",
-);
 
 /// Un fichier de contenu : son nom, pour les diagnostics, et son texte.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +90,6 @@ pub struct Ship {
 #[derive(Debug)]
 pub struct Content {
     catalog: Catalog,
-    cargo_space: ResourceId,
     ships: BTreeMap<String, Ship>,
     systems: BTreeMap<String, System>,
     scenarios: BTreeMap<String, Scenario>,
@@ -114,23 +105,19 @@ impl Content {
             .materials
             .iter()
             .map(|source| (source.name.as_str(), source.text.as_str()));
-        let (catalog, mut errors) = match Catalog::load(std::iter::once(BUILT_IN).chain(materials)) {
+        let (catalog, mut errors) = match Catalog::load(materials) {
             Ok(catalog) => (Some(catalog), Vec::new()),
             Err(errors) => (None, errors),
         };
         let ships = collect(&sources.ships, &mut errors, read_ship, |ship| &ship.key);
         let systems = collect(&sources.systems, &mut errors, system::read, |system| &system.key);
         // Les références d'un scénario se contrôlent seulement quand tout le reste est valide.
-        let mut content = catalog
-            .filter(|_| errors.is_empty())
-            .and_then(|catalog| Some((catalog.resource_id(CARGO_SPACE)?, catalog)))
-            .map(|(cargo_space, catalog)| Self {
-                catalog,
-                cargo_space,
-                ships,
-                systems,
-                scenarios: BTreeMap::new(),
-            });
+        let mut content = catalog.filter(|_| errors.is_empty()).map(|catalog| Self {
+            catalog,
+            ships,
+            systems,
+            scenarios: BTreeMap::new(),
+        });
         let scenarios = collect(
             &sources.scenarios,
             &mut errors,
@@ -149,11 +136,9 @@ impl Content {
         &self.catalog
     }
 
-    /// Matériaux dans l'ordre des identifiants, sans la place en soute.
+    /// Matériaux dans l'ordre des identifiants.
     pub fn materials(&self) -> impl Iterator<Item = &Resource> {
-        self.catalog
-            .resources()
-            .filter(|resource| resource.key != CARGO_SPACE)
+        self.catalog.resources()
     }
 
     /// Vaisseaux dans l'ordre des identifiants.
@@ -184,10 +169,6 @@ impl Content {
     #[must_use]
     pub fn scenario(&self, key: &str) -> Option<&Scenario> {
         self.scenarios.get(key)
-    }
-
-    pub(crate) fn cargo_space(&self) -> ResourceId {
-        self.cargo_space
     }
 }
 

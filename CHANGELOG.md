@@ -24,4 +24,6 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The shared engine is updated. It now limits the room of the hold itself, and every request made during a game is recorded and can be replayed.
+- Errors in content files are shown in the chosen language.
 - README and changelog are now in English. The design documents stay in French.

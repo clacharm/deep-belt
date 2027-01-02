@@ -236,7 +236,11 @@ fn session(arguments: &Arguments) -> Result<Session, String> {
     })?;
     let content = Content::load(&sources).map_err(|errors| {
         let mut lines = vec![texts.text(&language, "content.invalid", &[])];
-        lines.extend(errors.iter().map(ToString::to_string));
+        lines.extend(
+            errors
+                .iter()
+                .map(|error| texts::diagnostic(&texts, &language, error)),
+        );
         lines.join("\n")
     })?;
     // Les contenus vivent aussi longtemps que la fenêtre : une seule partie par lancement.

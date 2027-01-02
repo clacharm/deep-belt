@@ -84,7 +84,6 @@ fn scenario_errors_give_their_place() {
         // Un astéroïde n'a pas de quai.
         ("space:sillage", "space:lot_7", "0.toml:5: station"),
         ("space:ice", "space:gold", "0.toml:6: cargo[0].material"),
-        ("space:ice", "space:cargo_space", "0.toml:6: cargo[0].material"),
         ("space:ice", "space:iron_ore", "0.toml:6: cargo[1].material"),
         ("= 500", "= 0", "0.toml:6: cargo[0].mass_kg"),
         (
