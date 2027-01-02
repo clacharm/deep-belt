@@ -1,0 +1,15 @@
+# Robot de chantier : plus lourd, plus rapide et plus endurant que le robot d'occasion. Valeurs d'essai provisoires.
+schema_version = 1
+id = "space:yard_robot"
+mass_kg = 2_600
+load_kg = 1_000
+trip_minutes = 40
+trip_w = 4_500
+battery_wh = 30_000
+charge_w = 10_000
+trips_before_failure = 60
+service_minutes = 120
+service_parts_kg = 40
+repair_minutes = 480
+repair_parts_kg = 160
+parts_kg = 400

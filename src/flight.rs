@@ -52,6 +52,11 @@ pub enum FlightError {
     /// Masse de pièces nécessaire, en kilogrammes.
     #[error("pièces de rechange insuffisantes : {needed_kg} kg nécessaires")]
     NoParts { needed_kg: u64 },
+    #[error("robot inconnu")]
+    UnknownRobot,
+    /// Toutes les places de la baie des robots sont prises.
+    #[error("baie des robots pleine")]
+    NoBay,
     /// Somme nécessaire, en crédits.
     #[error("argent insuffisant : {needed} crédits nécessaires")]
     NoMoney { needed: u64 },
@@ -86,6 +91,8 @@ impl FlightError {
             Self::RobotOut => "flight_error.robot_out",
             Self::RobotBroken => "flight_error.robot_broken",
             Self::NoParts { .. } => "flight_error.no_parts",
+            Self::UnknownRobot => "flight_error.unknown_robot",
+            Self::NoBay => "flight_error.no_bay",
             Self::NoMoney { .. } => "flight_error.no_money",
             Self::NoBuyer => "flight_error.no_buyer",
             Self::NothingToSell => "flight_error.nothing_to_sell",

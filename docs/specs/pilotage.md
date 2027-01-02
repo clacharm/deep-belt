@@ -161,17 +161,17 @@ Les modèles vont du robot d’occasion, lent et fragile, au robot spécialisé.
 
 **Choix de la première version :**
 
-- Le vaisseau a un seul robot, décrit dans `content/robots/`. Chaque lieu donne la liste de ce qu’il contient, connue d’avance : l’expertise viendra avec les sondes.
+- Le vaisseau part avec un robot, et sa baie en porte trois. Les modèles sont décrits dans `content/robots/`. Chaque lieu donne la liste de ce qu’il contient, connue d’avance : l’expertise viendra avec les sondes.
 - Le robot rapporte un chargement entier par trajet. Le minerai entre en soute à la fin du trajet.
 - La batterie contient de l’énergie, et chaque trajet en prend autant. Le robot vide sa batterie, se recharge à bord, puis repart seul.
 - La panne arrive à un nombre de trajets connu, chargement livré. L’entretien, fait avant, est plus court que la réparation. Il se demande pour une date : le robot finit d’abord son trajet, et reprend sa mission ensuite.
 - Entretien et réparation usent des pièces de rechange, prises dans la réserve du robot. Elle se remplit à quai.
-- Le vaisseau ne part pas sans son robot. Un trajet commencé se termine toujours.
+- Le vaisseau ne part pas sans ses robots. Un trajet commencé se termine toujours.
 - Batterie, usure et entretien sont tenus par le moteur Simwright : un robot est une de ses machines. La recharge ne consomme encore rien du vaisseau.
 
 ## Flotte, dépôts et raffinage
 
-Demandes de Cédric du 02/01/2027. Rien n’est encore fait.
+Demandes de Cédric du 02/01/2027. **Livré** : plusieurs robots miniers, achetés au quai, qui travaillent en même temps et reçoivent des ordres séparés. Le reste est à faire.
 
 - **Plusieurs robots** : ils extraient en même temps et remplissent la soute plus vite. Des **drones de chargement** portent le minerai pendant que les robots miniers restent au front de taille.
 - **Travail sans le vaisseau** : les robots restent sur un astéroïde et remplissent un dépôt sur place. Le joueur fait le tour de ses astéroïdes, et les drones chargent la soute à chaque passage.
