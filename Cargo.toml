@@ -36,6 +36,10 @@ unwrap_used = "warn"
 # Un calcul qui déborde arrête le programme au lieu de donner un nombre faux.
 overflow-checks = true
 
+# Le mode automatique calcule une centaine de vols : trop lent sans optimisation.
+[profile.dev.package.deep-belt]
+opt-level = 2
+
 # Bevy : moins de mémoire et de place disque à la compilation.
 [profile.dev.package."*"]
 debug = false

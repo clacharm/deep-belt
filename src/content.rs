@@ -1,4 +1,4 @@
-//! Contenus du jeu : matériaux, vaisseaux, systèmes et scénarios, lus dans des fichiers TOML.
+//! Contenus du jeu : matériaux, équipements, vaisseaux, systèmes et scénarios, lus dans des fichiers TOML.
 //!
 //! Le moteur lit les matériaux et les recettes. Il ne connaît ni les vaisseaux, ni les systèmes, ni les scénarios :
 //! le jeu les lit lui-même, avec les mêmes diagnostics. Format des fichiers : `docs/architecture/contenus.md`.
@@ -11,7 +11,8 @@ use simwright::{
 };
 
 use crate::{
-    reader::{Reader, key, kilograms, positive},
+    equipment::{self, Couch, Engine, Tank},
+    reader::{Reader, key, kilograms},
     scenario::{self, Scenario},
     system::{self, System},
 };
@@ -27,19 +28,25 @@ pub struct Source {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sources {
     pub materials: Vec<Source>,
+    pub engines: Vec<Source>,
+    pub tanks: Vec<Source>,
+    pub couches: Vec<Source>,
     pub ships: Vec<Source>,
     pub systems: Vec<Source>,
     pub scenarios: Vec<Source>,
 }
 
 impl Sources {
-    /// Lit les `.toml` de `materials/`, `ships/`, `systems/` et `scenarios/` dans `root`.
+    /// Lit les `.toml` de chaque sous-dossier de `root` : un sous-dossier par sorte de définition.
     ///
     /// # Errors
     /// Rend le chemin et la cause si un dossier ou un fichier est illisible.
     pub fn read(root: &Path) -> Result<Self, (String, io::Error)> {
         Ok(Self {
             materials: read_directory(root, "materials")?,
+            engines: read_directory(root, "engines")?,
+            tanks: read_directory(root, "tanks")?,
+            couches: read_directory(root, "couches")?,
             ships: read_directory(root, "ships")?,
             systems: read_directory(root, "systems")?,
             scenarios: read_directory(root, "scenarios")?,
@@ -80,16 +87,21 @@ pub struct Ship {
     pub key: String,
     /// Masse totale de la cargaison, tous matériaux confondus.
     pub cargo_capacity: Mass,
-    /// Masse sans cargaison.
+    /// Masse sans équipement, ni propergol, ni cargaison.
     pub dry_mass: Mass,
-    /// Poussée du moteur, en newtons.
-    pub thrust_n: u64,
+    /// Identifiants des équipements d'origine.
+    pub engine: String,
+    pub tank: String,
+    pub couch: String,
 }
 
 /// Contenus validés.
 #[derive(Debug)]
 pub struct Content {
     catalog: Catalog,
+    engines: BTreeMap<String, Engine>,
+    tanks: BTreeMap<String, Tank>,
+    couches: BTreeMap<String, Couch>,
     ships: BTreeMap<String, Ship>,
     systems: BTreeMap<String, System>,
     scenarios: BTreeMap<String, Scenario>,
@@ -109,11 +121,38 @@ impl Content {
             Ok(catalog) => (Some(catalog), Vec::new()),
             Err(errors) => (None, errors),
         };
-        let ships = collect(&sources.ships, &mut errors, read_ship, |ship| &ship.key);
+        let engines = collect(&sources.engines, &mut errors, equipment::read_engine, |engine| {
+            &engine.key
+        });
+        let tanks = collect(&sources.tanks, &mut errors, equipment::read_tank, |tank| {
+            &tank.key
+        });
+        let couches = collect(&sources.couches, &mut errors, equipment::read_couch, |couch| {
+            &couch.key
+        });
+        // Un équipement en erreur ne rend pas faux le vaisseau qui le cite.
+        let valid = errors.is_empty();
+        let known = |kind: &str, key: &str| {
+            !valid
+                || match kind {
+                    "engine" => engines.contains_key(key),
+                    "tank" => tanks.contains_key(key),
+                    _ => couches.contains_key(key),
+                }
+        };
+        let ships = collect(
+            &sources.ships,
+            &mut errors,
+            |source, errors| read_ship(source, &known, errors),
+            |ship| &ship.key,
+        );
         let systems = collect(&sources.systems, &mut errors, system::read, |system| &system.key);
         // Les références d'un scénario se contrôlent seulement quand tout le reste est valide.
         let mut content = catalog.filter(|_| errors.is_empty()).map(|catalog| Self {
             catalog,
+            engines,
+            tanks,
+            couches,
             ships,
             systems,
             scenarios: BTreeMap::new(),
@@ -149,6 +188,29 @@ impl Content {
     #[must_use]
     pub fn ship(&self, key: &str) -> Option<&Ship> {
         self.ships.get(key)
+    }
+
+    #[must_use]
+    pub fn engine(&self, key: &str) -> Option<&Engine> {
+        self.engines.get(key)
+    }
+
+    #[must_use]
+    pub fn tank(&self, key: &str) -> Option<&Tank> {
+        self.tanks.get(key)
+    }
+
+    #[must_use]
+    pub fn couch(&self, key: &str) -> Option<&Couch> {
+        self.couches.get(key)
+    }
+
+    /// Noms des équipements, dans l'ordre des sortes puis des identifiants.
+    pub fn equipment(&self) -> impl Iterator<Item = &String> {
+        self.engines
+            .keys()
+            .chain(self.tanks.keys())
+            .chain(self.couches.keys())
     }
 
     #[must_use]
@@ -198,7 +260,11 @@ fn collect<T>(
 }
 
 /// Rend le vaisseau et la ligne de son identifiant.
-fn read_ship(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Ship, usize)> {
+fn read_ship(
+    source: &Source,
+    known: &impl Fn(&str, &str) -> bool,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<(Ship, usize)> {
     let before = errors.len();
     let mut reader = Reader::new(source, errors);
     let table = reader.parse()?;
@@ -209,7 +275,9 @@ fn read_ship(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Ship, usi
             "id",
             "cargo_capacity_kg",
             "dry_mass_kg",
-            "thrust_n",
+            "engine",
+            "tank",
+            "couch",
         ],
     );
     let id = reader.read(&root, "id", "space:name", key);
@@ -220,17 +288,25 @@ fn read_ship(source: &Source, errors: &mut Vec<Diagnostic>) -> Option<(Ship, usi
         })
     };
     let (capacity, dry_mass) = (mass("cargo_capacity_kg"), mass("dry_mass_kg"));
-    let thrust = reader.read(&root, "thrust_n", "a positive whole number of newtons", positive);
+    let mut part = |name, expected| {
+        reader.read(&root, name, expected, |value| {
+            key(value).filter(|key| known(name, key))
+        })
+    };
+    let engine = part("engine", "the id of an engine");
+    let tank = part("tank", "the id of a tank");
+    let couch = part("couch", "the id of a couch");
     if errors.len() > before {
         return None;
     }
-    let ((key, line), (cargo_capacity, _), (dry_mass, _), (thrust_n, _)) =
-        (id?, capacity?, dry_mass?, thrust?);
+    let (key, line) = id?;
     let ship = Ship {
         key,
-        cargo_capacity,
-        dry_mass,
-        thrust_n,
+        cargo_capacity: capacity?.0,
+        dry_mass: dry_mass?.0,
+        engine: engine?.0,
+        tank: tank?.0,
+        couch: couch?.0,
     };
     Some((ship, line))
 }

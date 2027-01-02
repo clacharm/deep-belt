@@ -3,10 +3,11 @@ use std::{
     process::ExitCode,
 };
 
-use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand};
+use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use deep_belt::{
     content::{Content, Sources},
-    flight::FlightError,
+    equipment::STANDARD_GRAVITY,
+    flight::{FlightError, Goal},
     game::{self, Fact, Game},
     navigation::transfer,
     texts,
@@ -39,11 +40,24 @@ enum Action {
     Fly {
         #[arg(value_name = "ID")]
         target: String,
+        #[arg(long, value_enum, default_value_t = Aim::Time)]
+        goal: Aim,
+        #[arg(long, value_name = "H", default_value_t = 48.0)]
+        within: f64,
         #[arg(long, value_name = "ID", default_value = "space:first_trip")]
         scenario: String,
         #[arg(long, value_name = "DIR", default_value = "content")]
         content: PathBuf,
     },
+}
+
+/// Objectif du calcul automatique.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Aim {
+    Time,
+    Propellant,
+    Cost,
+    Comfort,
 }
 
 /// Remplace les textes de l'aide par ceux de la langue choisie.
@@ -102,6 +116,7 @@ fn fly(
     content: &Content,
     scenario: &str,
     target: &str,
+    (aim, within): (Aim, f64),
     texts: &Translations,
     language: &str,
 ) -> Result<(), FlightError> {
@@ -109,7 +124,15 @@ fn fly(
     let hours = |date: SimTime| format!("{:.2}", game::seconds(date) / 3600.0);
     let scenario = content.scenario(scenario).ok_or(FlightError::UnknownBody)?;
     let mut game = Game::new(content, scenario)?;
-    let plan = game.plan(target)?;
+    let longest = within * 3600.0;
+    let goal = match aim {
+        Aim::Time => Goal::Time,
+        Aim::Propellant => Goal::Propellant { longest },
+        Aim::Cost => Goal::Cost(game.prices()),
+        Aim::Comfort => Goal::Comfort { longest },
+    };
+    let (_, plan) = game.automatic(target, goal)?;
+    plan.check()?;
     let (from, to) = (name(&scenario.station), name(target));
     let distance = format!("{:.0}", plan.distance_m() / 1000.0);
     println!(
@@ -126,15 +149,30 @@ fn fly(
             ]
         )
     );
+    let left = game.propellant_kg() - plan.total_kg();
+    let peak = format!("{:.3}", plan.peak() / STANDARD_GRAVITY);
+    let cost = format!("{:.0}", plan.cost(game.prices()));
+    println!(
+        "{}",
+        texts.text(
+            language,
+            "fly.propellant",
+            &[
+                ("used", &plan.total_kg()),
+                ("left", &left),
+                ("peak", &peak),
+                ("cost", &cost)
+            ]
+        )
+    );
     let arrival = plan.arrival;
-    let speed = format!("{:.2}", plan.turnaround_speed() / 1000.0);
+    let speed = format!("{:.2}", plan.top_speed() / 1000.0);
     game.depart(plan)?;
     for (date, fact) in game.advance_to(arrival)? {
         let date = hours(date);
         let line = match &fact {
-            Fact::Turnaround => {
-                texts.text(language, "fly.turnaround", &[("hours", &date), ("speed", &speed)])
-            }
+            Fact::Cutoff => texts.text(language, "fly.cutoff", &[("hours", &date), ("speed", &speed)]),
+            Fact::Ignition => texts.text(language, "fly.ignition", &[("hours", &date), ("speed", &speed)]),
             Fact::Arrived(place) => texts.text(
                 language,
                 "fly.arrived",
@@ -202,7 +240,14 @@ fn main() -> ExitCode {
         let Some(content) = load(root, &texts, language) else {
             return ExitCode::FAILURE;
         };
-        let Action::Fly { target, scenario, .. } = action else {
+        let Action::Fly {
+            target,
+            scenario,
+            goal,
+            within,
+            ..
+        } = action
+        else {
             validate(&content, &texts, language);
             return ExitCode::SUCCESS;
         };
@@ -210,7 +255,7 @@ fn main() -> ExitCode {
             eprintln!("{}", texts.text(language, "fly.unknown", &[("name", &scenario)]));
             return ExitCode::FAILURE;
         }
-        return match fly(&content, &scenario, &target, &texts, language) {
+        return match fly(&content, &scenario, &target, (goal, within), &texts, language) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("{}", texts.text(language, error.key(), &[]));
@@ -219,7 +264,10 @@ fn main() -> ExitCode {
         };
     }
     // `clap` exige la distance quand il n'y a pas de sous-commande.
-    match transfer(args.distance.unwrap_or_default() * 1000.0, args.gravity * 9.80665) {
+    match transfer(
+        args.distance.unwrap_or_default() * 1000.0,
+        args.gravity * STANDARD_GRAVITY,
+    ) {
         Ok((seconds, peak)) => {
             let hours = format!("{:.2}", seconds / 3600.0);
             let speed = format!("{:.2}", peak / 1000.0);

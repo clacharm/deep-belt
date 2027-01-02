@@ -12,6 +12,9 @@ use simwright::{
 
 use crate::content::{Content, Ship};
 
+/// Ressource brûlée par les moteurs.
+pub const PROPELLANT: &str = "space:propellant";
+
 const MILLIGRAMS_PER_KG: u64 = 1_000_000;
 
 /// Refus d'un chargement ou d'un déchargement. Rien n'a changé.

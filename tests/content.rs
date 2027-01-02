@@ -10,7 +10,7 @@ use deep_belt::{
 use simwright::units::Mass;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/content");
-const SHIP: &str = "schema_version = 1\nid = \"space:ecope\"\ncargo_capacity_kg = 20000\ndry_mass_kg = 30000\nthrust_n = 5000\n";
+const SHIP: &str = "schema_version = 1\nid = \"space:ecope\"\ncargo_capacity_kg = 20000\ndry_mass_kg = 24000\nengine = \"space:worn_engine\"\ntank = \"space:small_tank\"\ncouch = \"space:plain_seats\"\n";
 
 fn source(name: &str, text: &str) -> Source {
     Source {
@@ -24,7 +24,8 @@ fn errors(materials: &[(&str, &str)], ships: &[(&str, &str)]) -> Vec<String> {
     let sources = Sources {
         materials: all(materials),
         ships: all(ships),
-        ..Sources::default()
+        scenarios: Vec::new(),
+        ..Sources::read(Path::new(ROOT)).unwrap()
     };
     let errors = Content::load(&sources).unwrap_err();
     errors.iter().map(ToString::to_string).collect()
@@ -33,7 +34,7 @@ fn errors(materials: &[(&str, &str)], ships: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn shipped_content_is_valid_and_named() {
     let content = Content::load(&Sources::read(Path::new(ROOT)).unwrap()).unwrap();
-    assert_eq!(content.materials().count(), 12);
+    assert_eq!(content.materials().count(), 13);
     assert_eq!(
         content.ship("space:ecope").unwrap().cargo_capacity,
         Mass::from_kilograms(20_000).unwrap()
@@ -43,6 +44,7 @@ fn shipped_content_is_valid_and_named() {
         .materials()
         .map(|material| &material.key)
         .chain(content.ships().map(|ship| &ship.key))
+        .chain(content.equipment())
         .chain(content.scenarios().map(|scenario| &scenario.key))
         .chain(
             content
@@ -76,8 +78,20 @@ fn ship_errors_give_their_place() {
             "s.toml:3: cargo_capacity_t",
         ),
         (SHIP.replace("space:ecope", "Ecope"), "s.toml:2: id"),
-        (SHIP.replace("= 30000", "= 0"), "s.toml:4: dry_mass_kg"),
-        (SHIP.replace("= 5000", "= -1"), "s.toml:5: thrust_n"),
+        (SHIP.replace("= 24000", "= 0"), "s.toml:4: dry_mass_kg"),
+        (
+            SHIP.replace("space:worn_engine", "space:ghost"),
+            "s.toml:5: engine",
+        ),
+        // Un réservoir n'est pas un moteur.
+        (
+            SHIP.replace("space:worn_engine", "space:small_tank"),
+            "s.toml:5: engine",
+        ),
+        (
+            SHIP.replace("space:plain_seats", "space:ghost"),
+            "s.toml:7: couch",
+        ),
         (
             SHIP.replace("version = 1", "version = 2"),
             "s.toml:1: schema_version",
@@ -88,7 +102,7 @@ fn ship_errors_give_their_place() {
         let found = errors(&[], &[("s.toml", &text)]);
         assert!(found[0].starts_with(expected), "{expected} / {found:?}");
     }
-    assert_eq!(errors(&[], &[("s.toml", "")]).len(), 5);
+    assert_eq!(errors(&[], &[("s.toml", "")]).len(), 7);
 }
 
 #[test]
@@ -110,14 +124,18 @@ fn duplicates_are_refused_and_all_errors_come_together() {
 #[test]
 fn hold_changes_without_recompiling() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("content");
-    for kind in ["materials", "ships", "systems", "scenarios"] {
+    for kind in ["ships", "systems", "scenarios"] {
         fs::create_dir_all(root.join(kind)).unwrap();
     }
-    fs::copy(
-        Path::new(ROOT).join("materials/raw.toml"),
-        root.join("materials/raw.toml"),
-    )
-    .unwrap();
+    for file in [
+        "materials/raw.toml",
+        "engines/worn.toml",
+        "tanks/small.toml",
+        "couches/seats.toml",
+    ] {
+        fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+        fs::copy(Path::new(ROOT).join(file), root.join(file)).unwrap();
+    }
     let run = |ship: &str| {
         fs::write(root.join("ships/ecope.toml"), ship).unwrap();
         Command::new(env!("CARGO_BIN_EXE_deep-belt"))
@@ -159,4 +177,27 @@ fn missing_folder_is_reported() {
             .unwrap()
             .contains("does-not-exist")
     );
+}
+
+#[test]
+fn equipment_errors_give_their_place() {
+    for (kind, from, to, expected) in [
+        (0, "thrust_n = 5_000", "thrust_n = 0", "thrust_n"),
+        (0, "exhaust_m_s = 30_000", "", "exhaust_m_s"),
+        (1, "propellant_kg = 10_000", "propellant_kg = -1", "propellant_kg"),
+        (2, "sustained_milli_g = 1_000", "sustained_g = 1", "sustained_g"),
+    ] {
+        let mut sources = Sources::read(Path::new(ROOT)).unwrap();
+        let file = [&mut sources.engines, &mut sources.tanks, &mut sources.couches]
+            .into_iter()
+            .nth(kind)
+            .unwrap();
+        assert!(file[0].text.contains(from));
+        file[0].text = file[0].text.replace(from, to);
+        let name = file[0].name.clone();
+        let found = Content::load(&sources).unwrap_err();
+        // Le vaisseau qui cite cet équipement n'est pas mis en cause.
+        assert!(found.iter().all(|error| error.file == name), "{found:?}");
+        assert!(found[0].path.contains(expected), "{found:?}");
+    }
 }

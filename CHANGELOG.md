@@ -16,6 +16,10 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 - Contributing guide.
 - First content files in `content/`: twelve raw materials and the ship L’Écope. `deep-belt validate` checks them and gives the place of every error.
 - First scenario, in `content/scenarios/`: the ship, its cargo and the stocks of the dock at the start. A cargo too heavy for the ship is refused.
+- Flight plans in three phases: acceleration, coasting with the engine off, braking. Propellant is counted, and a flight without enough of it is refused.
+- Automatic flight plans for the shortest flight, the least propellant, the lowest cost or the gentlest acceleration: `deep-belt fly space:lot_7 --goal propellant --within 24`.
+- Engine, tank and crew couches are separate pieces of equipment, each in its own content file.
+- Refuelling at the dock.
 - 3D window, made with Bevy in the separate package `client/`: outside view, cockpit and map of the trip.
 - Piloted flight to a moving place, with a change of course in flight. `deep-belt fly space:lot_7` flies it in the terminal.
 - First star system, in `content/systems/`: the station Sillage and the asteroid Lot 7, each on its orbit.

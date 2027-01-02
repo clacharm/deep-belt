@@ -1,6 +1,6 @@
 # Pilotage assisté, équipage et robots
 
-Demandes de Cédric du 01/01/2027. **Rien de ce document n’est livré.** Les chiffres sont des valeurs d’essai, à externaliser dans les contenus.
+Demandes de Cédric du 01/01/2027. **Livré** : le calcul du vol en trois phases, le propergol, la limite de l’équipage et les objectifs automatiques, dans la simulation et la commande `deep-belt fly`. Moteur, réservoir et couchettes sont des équipements décrits dans des fichiers. **Pas encore livré** : tout le reste, dont l’écran du calculateur. Les chiffres sont des valeurs d’essai, à externaliser dans les contenus.
 
 ## Boucle de jeu
 

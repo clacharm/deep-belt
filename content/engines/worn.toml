@@ -1,0 +1,7 @@
+# Le moteur d'origine de L'Écope, usé. Valeurs d'essai provisoires.
+schema_version = 1
+id = "space:worn_engine"
+mass_kg = 4_000
+thrust_n = 5_000
+# Vitesse d'éjection : plus elle est grande, moins le moteur consomme.
+exhaust_m_s = 30_000

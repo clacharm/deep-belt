@@ -10,9 +10,15 @@ Conserver la date et les vecteurs de position et de vitesse des corps. Pour chaq
 
 Le profil économique limite la consommation, le commercial arbitre coût et durée, le rapide favorise la poussée, l’urgence engage l’usure supplémentaire. Le mode balistique privilégie la dérive. Le mode personnalisé expose les phases. Tester une cible mobile dont la position initiale est vide à l’arrivée.
 
-**Livré le 01/01/2027**, dans `src/flight.rs`. Deux accélérations constantes, séparées par un retournement à mi-durée, mènent à la position et à la vitesse de la cible. Le vol le plus court que permet la poussée est cherché par pas de 2 %, puis à la seconde. Le pilote peut changer de cap en vol. Un plan est périmé dès que la date, la masse ou le mouvement changent.
+**Livré le 01/01/2027**, dans `src/flight.rs`. Un vol a trois phases : accélération, trajet balistique moteur coupé, freinage. Il finit à la position et à la vitesse qu’a la cible à la date d’arrivée. Le pilote fixe l’accélération maximale de chaque poussée et la part balistique. Le calcul répartit les deux poussées, puis cherche la durée la plus courte par pas de 2 % et à la seconde. Le plan indique ce qui borne chaque poussée : moteur, équipage ou réglage.
 
-Approximations. Le calcul se fait par rapport au lieu de départ, et l’écart de gravité entre ce lieu et le vaisseau est négligé. La masse est constante : le propergol et la dérive ne sont pas encore comptés. Les nombres flottants donnent le même résultat sur une même machine ; entre plateformes, tolérer 1 m et 1 cm/s à l’arrivée.
+Le propergol suit l’équation de Tsiolkovski, m₁ = m₀ e^(−Δv/vₑ), arrondi au kilogramme supérieur pour chaque poussée. L’accélération reste constante pendant une poussée : le moteur réduit ses gaz à mesure que le vaisseau s’allège. Le freinage peut donc être plus fort que le départ.
+
+Le mode automatique cherche la part balistique qui donne le vol le plus court, le moins de propergol ou le moindre coût, ou bien la plus faible accélération. À durée égale, pousser fort puis couper le moteur consomme toujours moins que pousser longtemps.
+
+Le pilote peut changer de cap en vol ; le propergol déjà brûlé reste perdu. Un plan est périmé dès que la date, la masse ou le mouvement changent.
+
+Approximations. Le calcul se fait par rapport au lieu de départ, et l’écart de gravité entre ce lieu et le vaisseau est négligé. Près de Sillage, à 83 000 km, il déplacerait un vaisseau d’une centaine de mètres en 13 h, et bien plus lors d’un vol de plusieurs jours. Les nombres flottants donnent le même résultat sur une même machine ; entre plateformes, tolérer 1 m et 1 cm/s à l’arrivée.
 
 ## Réseaux embarqués
 

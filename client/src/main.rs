@@ -23,7 +23,7 @@ use bevy::{
 use clap::Parser;
 use deep_belt::{
     content::{Content, Sources},
-    flight::{FlightError, Plan},
+    flight::{FlightError, Goal, Plan},
     game::{Fact, Game, seconds},
     system::BodyKind,
     texts,
@@ -76,6 +76,9 @@ struct Session {
     message: (String, f32),
     /// Angles de la caméra autour du vaisseau.
     orbit: Vec2,
+    /// Vol que donnerait un départ immédiat, recalculé deux fois par seconde.
+    proposal: Option<Plan>,
+    proposal_age: f32,
 }
 
 impl Session {
@@ -111,11 +114,21 @@ impl Session {
     }
 
     fn depart(&mut self) {
-        let plan = self.game.plan(self.target_key());
-        match plan.and_then(|plan| self.game.depart(plan)) {
+        let found = self.game.automatic(self.target_key(), Goal::Time);
+        match found.and_then(|(_, plan)| self.game.depart(plan)) {
             Ok(()) => {
                 let name = self.say(self.target_key(), &[]);
                 let text = self.say("client.departed", &[("place", &name)]);
+                self.announce(text);
+            }
+            Err(error) => self.refuse(&error),
+        }
+    }
+
+    fn refuel(&mut self) {
+        match self.game.refuel() {
+            Ok(added) => {
+                let text = self.say("client.refuelled", &[("added", &added)]);
                 self.announce(text);
             }
             Err(error) => self.refuse(&error),
@@ -213,7 +226,7 @@ fn main() -> ExitCode {
         .add_systems(Startup, build)
         .add_systems(
             Update,
-            (orders, advance, arrange, aim, draw_map, read_out).chain(),
+            (orders, advance, propose, arrange, aim, draw_map, read_out).chain(),
         );
     match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
@@ -259,6 +272,8 @@ fn session(arguments: &Arguments) -> Result<Session, String> {
         view: View::Chase,
         message: (String::new(), 0.0),
         orbit: Vec2::ZERO,
+        proposal: None,
+        proposal_age: f32::INFINITY,
     };
     if session.game.location() == Some(session.target_key()) {
         session.next_target();
@@ -412,6 +427,9 @@ fn orders(
     if keys.just_pressed(Key::ArrowDown) {
         session.speed = session.speed.saturating_sub(1);
     }
+    if letter("r", "R") {
+        session.refuel();
+    }
     if letter("v", "V") {
         session.view = if session.view == View::Chase {
             View::Cockpit
@@ -433,6 +451,19 @@ fn orders(
     }
 }
 
+/// Prépare le vol montré sur la carte tant que le vaisseau est à l'arrêt.
+fn propose(mut session: ResMut<Session>, time: Res<Time>) {
+    session.proposal_age += time.delta_secs();
+    if session.view != View::Map || session.game.flight().is_some() {
+        session.proposal = None;
+        session.proposal_age = f32::INFINITY;
+    } else if session.proposal_age > 0.5 {
+        let found = session.game.automatic(session.target_key(), Goal::Time);
+        session.proposal = found.ok().map(|(_, plan)| plan);
+        session.proposal_age = 0.0;
+    }
+}
+
 /// Fait avancer la partie du temps réel écoulé.
 fn advance(mut session: ResMut<Session>, time: Res<Time>) {
     session.message.1 -= time.delta_secs();
@@ -444,7 +475,8 @@ fn advance(mut session: ResMut<Session>, time: Res<Time>) {
         Ok(facts) => {
             for (_, fact) in facts {
                 let text = match fact {
-                    Fact::Turnaround => session.say("client.turnaround", &[]),
+                    Fact::Cutoff => session.say("client.cutoff", &[]),
+                    Fact::Ignition => session.say("client.ignition", &[]),
                     Fact::Arrived(place) => {
                         let name = session.say(&place, &[]);
                         session.next_target();
@@ -493,7 +525,7 @@ fn arrange(
 
     // Le moteur pousse vers l'avant : au freinage, le vaisseau vole à reculons.
     let nose = session.game.flight().map_or(ahead, |plan| {
-        to_scene(plan.acceleration(session.game.now()))
+        to_scene(plan.heading(session.game.now()))
             .as_vec3()
             .normalize_or(ahead)
     });
@@ -503,11 +535,12 @@ fn arrange(
     transform.rotation = transform.rotation.slerp(goal, blend);
     visibility.set_if_neq(shown(session.view == View::Chase));
 
-    let flying = session.game.flight().is_some();
+    let now = session.game.now();
+    let thrusting = session.game.flight().is_some_and(|plan| plan.is_thrusting(now));
     for (index, (mut transform, mut visibility)) in flames.iter_mut().enumerate() {
         let beat = (time.elapsed_secs() * 31.0 + index as f32 * 2.0).sin();
         transform.scale = Vec3::new(1.0, 1.0, 13.0 + 1.5 * beat);
-        visibility.set_if_neq(if flying {
+        visibility.set_if_neq(if thrusting {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -586,10 +619,7 @@ impl Map {
     fn new(session: &Session) -> Self {
         let game = &session.game;
         // À l'arrêt, montrer le vol que donnerait un départ immédiat.
-        let plan = game
-            .flight()
-            .cloned()
-            .or_else(|| game.plan(session.target_key()).ok());
+        let plan = game.flight().cloned().or_else(|| session.proposal.clone());
         let scaled = |position: DVec3| (position * MAP_SCALE).as_vec3();
         let ship = game
             .ship_state()
@@ -637,7 +667,15 @@ fn draw_map(session: Res<Session>, mut gizmos: Gizmos) {
     let path = dates
         .clone()
         .map(|date| (to_scene(plan.relative(date).position) * MAP_SCALE).as_vec3());
-    gizmos.linestrip(path, Color::srgb(1.0, 0.65, 0.2));
+    // Orange sous poussée, gris en balistique.
+    let colours = dates.clone().map(|date| {
+        if plan.is_thrusting(date) {
+            Color::srgb(1.0, 0.65, 0.2)
+        } else {
+            Color::srgb(0.6, 0.65, 0.7)
+        }
+    });
+    gizmos.linestrip_gradient(path.zip(colours));
     let system = session.game.system();
     if let (Some(frame), Some(target)) = (system.body(&plan.frame), system.body(&plan.target)) {
         let future = dates.map(|date| {
@@ -712,6 +750,8 @@ fn read_out(
         lines.push(session.say("client.distance", &[("distance", &far)]));
         lines.push(session.say("client.speed", &[("speed", &speed)]));
     }
+    let (left, full) = (game.propellant_kg(), game.tank_kg());
+    lines.push(session.say("client.propellant", &[("left", &left), ("full", &full)]));
     let rate = if session.paused {
         session.say("client.paused", &[])
     } else {
