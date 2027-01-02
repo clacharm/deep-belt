@@ -130,7 +130,9 @@ fn an_almost_empty_tank_ends_in_orbit() {
         game.advance_to(arrival).unwrap();
         let left = game.propellant_kg();
         assert!(left < 30, "{left}");
-        let facts = game.advance_to(later(&game, 60 * DAY)).unwrap();
+        let mut facts = game.advance_to(later(&game, 60 * DAY)).unwrap();
+        // L'échéance de la dette tombe pendant l'attente.
+        facts.retain(|(_, fact)| *fact != Fact::Paid);
         assert!(matches!(&facts[..], [(_, Fact::Orbiting(place))] if place == LOT));
         assert_eq!(game.propellant_kg(), 0);
         assert!(game.orbit_period().is_some());
@@ -166,7 +168,7 @@ fn the_ship_changes_its_distance() {
 fn the_ship_leaves_from_an_orbit() {
     let content = full();
     let mut game = Game::new(&content, content.scenario("space:first_trip").unwrap()).unwrap();
-    game.load("space:iron_ore", Mass::from_kilograms(1_000).unwrap())
+    game.buy("space:iron_ore", Mass::from_kilograms(1_000).unwrap())
         .unwrap();
     game.orbit().unwrap();
     let plan = game.automatic(LOT, Goal::Time).unwrap().1;

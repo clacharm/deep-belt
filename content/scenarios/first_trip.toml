@@ -6,27 +6,40 @@ system = "space:belt"
 station = "space:sillage"
 ship = "space:ecope"
 propellant_kg = 10_000
-# Prix servant à comparer les vols : une tonne de propergol, une heure de vol.
-propellant_credits_t = 50
+# Coût d'une heure de vol, pour comparer les vols.
 hour_credits = 8
 cargo = []
+
+# Argent, en crédits. Il faut payer la révision du moteur et la première échéance de la dette, et finir avec `goal`.
+[money]
+credits = 3_000
+debt = 12_000
+payment = 500
+# Une sortie complète, soute pleine, prend environ 85 heures.
+payment_hour = 96
+overhaul = 800
+goal = 3_500
 
 [[dock]]
 material = "space:iron_ore"
 capacity_kg = 40_000
 initial_kg = 10_000
+credits_t = 120
 
 [[dock]]
 material = "space:ice"
 capacity_kg = 30_000
 initial_kg = 5_000
+credits_t = 60
 
 [[dock]]
 material = "space:propellant"
 capacity_kg = 50_000
 initial_kg = 50_000
+credits_t = 50
 
 [[dock]]
 material = "space:spare_parts"
 capacity_kg = 2_000
 initial_kg = 2_000
+credits_t = 2_000

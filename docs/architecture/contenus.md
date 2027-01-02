@@ -115,14 +115,22 @@ system = "space:belt"
 station = "space:sillage"
 ship = "space:ecope"
 propellant_kg = 10_000
-propellant_credits_t = 50
 hour_credits = 8
 cargo = [{ material = "space:ice", mass_kg = 500 }]
+
+[money]
+credits = 3_000
+debt = 12_000
+payment = 500
+payment_hour = 96
+overhaul = 800
+goal = 3_500
 
 [[dock]]
 material = "space:iron_ore"
 capacity_kg = 40_000
 initial_kg = 10_000
+credits_t = 120
 ```
 
 | Propriété | Règle de lecture |
@@ -131,11 +139,12 @@ initial_kg = 10_000
 | station | Lieu de départ, une station de ce système. Le quai s’y trouve |
 | ship | Identifiant d’un vaisseau existant |
 | propellant_kg | Propergol au départ, de zéro à la capacité du réservoir |
-| propellant_credits_t, hour_credits | Prix d’une tonne de propergol et d’une heure de vol, strictement positifs, pour comparer les vols |
+| hour_credits | Coût d’une heure de vol, strictement positif, pour comparer les vols. Il n’est pas prélevé |
+| money | `credits` et `debt` au départ. `payment` : première échéance, au plus `debt`, prélevée à l’heure `payment_hour` (de 1 à 1 000 000). `overhaul` : prix de la révision. `goal` : argent à posséder, révision et échéance payées. `overhaul` et `goal` strictement positifs |
 | cargo | Cargaison de départ, liste vide admise. Chaque matériau une fois, masse strictement positive. Le total tient dans la soute |
-| dock | Stocks du quai. Chaque matériau une fois, `capacity_kg` strictement positif, `initial_kg` entre zéro et `capacity_kg` |
+| dock | Stocks du quai. Chaque matériau une fois, `capacity_kg` strictement positif, `initial_kg` entre zéro et `capacity_kg`. `credits_t` : prix d’une tonne, strictement positif, à l’achat comme à la vente |
 
-Les masses sont des kilogrammes entiers, multiples de l’unité de stock du matériau. Les références se contrôlent une fois les matériaux et les vaisseaux valides. Crédits, dette, échéances et date initiale s’ajouteront avec les modules qui les utilisent.
+Les masses sont des kilogrammes entiers, multiples de l’unité de stock du matériau. Les références se contrôlent une fois les matériaux et les vaisseaux valides. La date initiale s’ajoutera avec le module qui l’utilise.
 
 **Nom affiché.** Décision du 01/01/2027 : la clé du texte dans `locales/` est l’identifiant de la définition. Le champ `name_key` envisagé au départ est abandonné, car le format des ressources du moteur ne l’accepte pas et une seule règle vaut pour tous les contenus. Les langues sont incluses dans le programme : un matériau ajouté sans recompiler fonctionne, mais son nom traduit attend la version suivante.
 

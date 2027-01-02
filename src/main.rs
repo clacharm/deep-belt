@@ -13,6 +13,7 @@ use deep_belt::{
     robot::RobotNews,
     system::norm,
     texts,
+    trade::Payment,
 };
 use simwright::{
     engine::SimTime,
@@ -50,6 +51,8 @@ enum Action {
         orbit: bool,
         #[arg(long, value_name = "ID")]
         mine: Option<String>,
+        #[arg(long)]
+        home: bool,
         #[arg(long, value_name = "ID", default_value = "space:first_trip")]
         scenario: String,
         #[arg(long, value_name = "DIR", default_value = "content")]
@@ -117,20 +120,25 @@ fn load(root: &Path, texts: &Translations, language: &str) -> Option<Content> {
     }
 }
 
-/// Mène un vol complet et en affiche les étapes.
+/// Partie jouée depuis le terminal, et la langue de ses textes.
+struct Trip<'a> {
+    game: Game<'a>,
+    texts: &'a Translations,
+    language: &'a str,
+}
+
+/// Mène une sortie et en affiche les étapes.
 fn fly(
     content: &Content,
     scenario: &str,
     target: &str,
     (aim, within, orbit): (Aim, f64, bool),
-    mine: Option<&str>,
+    (mine, home): (Option<&str>, bool),
     texts: &Translations,
     language: &str,
 ) -> Result<(), FlightError> {
-    let name = |key: &str| texts.text(language, key, &[]);
-    let hours = |date: SimTime| format!("{:.2}", game::seconds(date) / 3600.0);
     let scenario = content.scenario(scenario).ok_or(FlightError::UnknownBody)?;
-    let mut game = Game::new(content, scenario)?;
+    let game = Game::new(content, scenario)?;
     let longest = within * 3600.0;
     let goal = match aim {
         Aim::Time => Goal::Time,
@@ -138,133 +146,193 @@ fn fly(
         Aim::Cost => Goal::Cost(game.prices()),
         Aim::Comfort => Goal::Comfort { longest },
     };
-    let (_, plan) = game.automatic(target, goal)?;
-    plan.check()?;
-    let (from, to) = (name(&scenario.station), name(target));
-    let distance = format!("{:.0}", plan.distance_m() / 1000.0);
-    println!(
-        "{}",
-        texts.text(
-            language,
-            "fly.plan",
-            &[
-                ("from", &from),
-                ("to", &to),
-                ("hours", &hours(plan.arrival)),
-                ("distance", &distance),
-                ("mass", &game.mass_kg())
-            ]
-        )
-    );
-    let left = game.propellant_kg() - plan.total_kg();
-    let peak = format!("{:.3}", plan.peak() / STANDARD_GRAVITY);
-    let cost = format!("{:.0}", plan.cost(game.prices()));
-    println!(
-        "{}",
-        texts.text(
-            language,
-            "fly.propellant",
-            &[
-                ("used", &plan.total_kg()),
-                ("left", &left),
-                ("peak", &peak),
-                ("cost", &cost)
-            ]
-        )
-    );
-    let arrival = plan.arrival;
-    let speed = format!("{:.2}", plan.top_speed() / 1000.0);
-    game.depart(plan)?;
-    for (date, fact) in game.advance_to(arrival)? {
-        let date = hours(date);
-        let line = match &fact {
-            Fact::Cutoff => texts.text(language, "fly.cutoff", &[("hours", &date), ("speed", &speed)]),
-            Fact::Ignition => texts.text(language, "fly.ignition", &[("hours", &date), ("speed", &speed)]),
-            Fact::Arrived(place) => texts.text(
-                language,
-                "fly.arrived",
-                &[("hours", &date), ("place", &name(place))],
-            ),
-            Fact::Robot(news) => name(news.key()),
-            Fact::Orbiting(place) => texts.text(
-                language,
-                "fly.orbiting",
-                &[("hours", &date), ("place", &name(place))],
-            ),
-        };
-        println!("{line}");
-    }
+    let mut trip = Trip {
+        game,
+        texts,
+        language,
+    };
+    trip.travel(&scenario.station, target, goal)?;
     if orbit {
-        let before = game.propellant_kg();
-        game.orbit()?;
-        let period = game.orbit_period().unwrap_or_default();
-        let state = game.ship_state()?.1;
-        let distance = format!("{:.0}", norm(state.position));
-        let speed = format!("{:.2}", norm(state.velocity));
-        game.advance_to(SimTime(game.now().0 + (period * 1e9) as u64))?;
+        trip.orbit(target)?;
+    }
+    if let Some(material) = mine {
+        trip.mine(material)?;
+    }
+    if home {
+        trip.travel(target, &scenario.station, goal)?;
+        trip.trade()?;
+    }
+    Ok(())
+}
+
+impl Trip<'_> {
+    fn say(&self, key: &str, arguments: &[(&str, &dyn std::fmt::Display)]) -> String {
+        self.texts.text(self.language, key, arguments)
+    }
+
+    /// Affiche ce qui est arrivé, avec l'heure.
+    fn report(&self, facts: &[(SimTime, Fact)], speed: &str) {
+        for (date, fact) in facts {
+            let hours = hours(*date);
+            let event = |key| self.say(key, &[("hours", &hours), ("speed", &speed)]);
+            let at = |key, place: &str| {
+                let place = self.say(place, &[]);
+                self.say(key, &[("hours", &hours), ("place", &place)])
+            };
+            let line = match fact {
+                Fact::Cutoff => event("fly.cutoff"),
+                Fact::Ignition => event("fly.ignition"),
+                Fact::Paid => event("fly.paid"),
+                Fact::Missed => event("fly.missed"),
+                Fact::Arrived(place) => at("fly.arrived", place),
+                Fact::Orbiting(place) => at("fly.orbiting", place),
+                Fact::Robot(news) => {
+                    let loaded = self.game.hold().loaded_kg(self.game.stores());
+                    let news = self.say(news.key(), &[]);
+                    let arguments: [(&str, &dyn std::fmt::Display); 3] =
+                        [("hours", &hours), ("news", &news), ("loaded", &loaded)];
+                    self.say("fly.robot", &arguments)
+                }
+            };
+            println!("{line}");
+        }
+    }
+
+    /// Mène un vol complet.
+    fn travel(&mut self, from: &str, target: &str, goal: Goal) -> Result<(), FlightError> {
+        let (_, plan) = self.game.automatic(target, goal)?;
+        plan.check()?;
+        let (from, to) = (self.say(from, &[]), self.say(target, &[]));
+        let distance = format!("{:.0}", plan.distance_m() / 1000.0);
+        let duration = format!("{:.2}", plan.duration() / 3600.0);
         println!(
             "{}",
-            texts.text(
-                language,
-                "fly.orbit",
+            self.say(
+                "fly.plan",
                 &[
-                    ("hours", &hours(game.now())),
-                    ("place", &to),
+                    ("from", &from),
+                    ("to", &to),
+                    ("hours", &duration),
                     ("distance", &distance),
-                    ("speed", &speed),
-                    ("period", &format!("{:.2}", period / 3600.0)),
-                    ("used", &(before - game.propellant_kg())),
+                    ("mass", &self.game.mass_kg())
                 ]
             )
         );
+        let left = self.game.propellant_kg() - plan.total_kg();
+        let peak = format!("{:.3}", plan.peak() / STANDARD_GRAVITY);
+        let cost = format!("{:.0}", plan.cost(self.game.prices()));
+        println!(
+            "{}",
+            self.say(
+                "fly.propellant",
+                &[
+                    ("used", &plan.total_kg()),
+                    ("left", &left),
+                    ("peak", &peak),
+                    ("cost", &cost)
+                ]
+            )
+        );
+        let arrival = plan.arrival;
+        let speed = format!("{:.2}", plan.top_speed() / 1000.0);
+        self.game.depart(plan)?;
+        let facts = self.game.advance_to(arrival)?;
+        self.report(&facts, &speed);
+        Ok(())
     }
-    mine.map_or(Ok(()), |material| mining(&mut game, material, texts, language))
-}
 
-/// Remplit la soute avec un matériau. Un robot en panne est réparé aussitôt.
-fn mining(
-    game: &mut Game<'_>,
-    material: &str,
-    texts: &Translations,
-    language: &str,
-) -> Result<(), FlightError> {
-    let hours = |date: SimTime| format!("{:.2}", game::seconds(date) / 3600.0);
-    let before = game.hold().loaded_kg(game.stores());
-    game.mine(material)?;
-    let mut done = false;
-    while !done {
-        let facts = game.advance_to(SimTime(game.now().0 + 3_600_000_000_000))?;
-        for (date, fact) in facts {
-            let Fact::Robot(news) = fact else { continue };
-            match news {
-                RobotNews::Broken => game.service_robot(game.now())?,
-                RobotNews::Serviced => {}
-                RobotNews::Back | RobotNews::HoldFull | RobotNews::Exhausted | RobotNews::NoParts => {
-                    done = true
+    /// Fait un tour complet autour du lieu.
+    fn orbit(&mut self, target: &str) -> Result<(), FlightError> {
+        let before = self.game.propellant_kg();
+        self.game.orbit()?;
+        let period = self.game.orbit_period().unwrap_or_default();
+        let state = self.game.ship_state()?.1;
+        let distance = format!("{:.0}", norm(state.position));
+        let speed = format!("{:.2}", norm(state.velocity));
+        let end = SimTime(self.game.now().0 + (period * 1e9) as u64);
+        let facts = self.game.advance_to(end)?;
+        self.report(&facts, "");
+        println!(
+            "{}",
+            self.say(
+                "fly.orbit",
+                &[
+                    ("hours", &hours(self.game.now())),
+                    ("place", &self.say(target, &[])),
+                    ("distance", &distance),
+                    ("speed", &speed),
+                    ("period", &format!("{:.2}", period / 3600.0)),
+                    ("used", &(before - self.game.propellant_kg())),
+                ]
+            )
+        );
+        Ok(())
+    }
+
+    /// Remplit la soute avec un matériau. Un robot en panne est réparé aussitôt.
+    fn mine(&mut self, material: &str) -> Result<(), FlightError> {
+        let before = self.game.hold().loaded_kg(self.game.stores());
+        self.game.mine(material)?;
+        let mut done = false;
+        while !done {
+            // Un quart d'heure : la réparation commence peu après la panne.
+            let next = SimTime(self.game.now().0 + 900_000_000_000);
+            let facts = self.game.advance_to(next)?;
+            self.report(&facts, "");
+            for (_, fact) in facts {
+                let Fact::Robot(news) = fact else { continue };
+                match news {
+                    RobotNews::Broken => self.game.service_robot(self.game.now())?,
+                    RobotNews::Serviced => {}
+                    RobotNews::Back | RobotNews::HoldFull | RobotNews::Exhausted | RobotNews::NoParts => {
+                        done = true;
+                    }
                 }
             }
-            let loaded = game.hold().loaded_kg(game.stores());
-            let news = texts.text(language, news.key(), &[]);
-            println!(
-                "{}",
-                texts.text(
-                    language,
-                    "fly.robot",
-                    &[("hours", &hours(date)), ("news", &news), ("loaded", &loaded)]
-                )
-            );
         }
+        let loaded = self.game.hold().loaded_kg(self.game.stores()) - before;
+        let left = self.game.propellant_kg();
+        println!(
+            "{}",
+            self.say("fly.mined", &[("loaded", &loaded), ("left", &left)])
+        );
+        Ok(())
     }
-    let loaded = game.hold().loaded_kg(game.stores()) - before;
-    println!(
-        "{}",
-        texts.text(
-            language,
-            "fly.mined",
-            &[("loaded", &loaded), ("left", &game.propellant_kg())]
-        )
-    );
-    Ok(())
+
+    /// Vend la cargaison, paie la révision et l'échéance, puis affiche le bilan.
+    fn trade(&mut self) -> Result<(), FlightError> {
+        for sale in self.game.sell_all()? {
+            let name = self.say(&sale.material, &[]);
+            let arguments: [(&str, &dyn std::fmt::Display); 3] = [
+                ("mass", &sale.mass_kg),
+                ("material", &name),
+                ("credits", &sale.credits),
+            ];
+            println!("{}", self.say("fly.sold", &arguments));
+        }
+        self.game.overhaul()?;
+        // Une échéance manquée ne se rattrape pas : le bilan le dira.
+        if self.game.account().payment() == Payment::Due {
+            self.game.pay()?;
+        }
+        let account = self.game.account();
+        println!(
+            "{}",
+            self.say(
+                "fly.balance",
+                &[("credits", &account.credits()), ("debt", &account.debt())]
+            )
+        );
+        println!(
+            "{}",
+            self.say(account.outcome().key(), &[("goal", &account.terms().goal)])
+        );
+        Ok(())
+    }
+}
+
+fn hours(date: SimTime) -> String {
+    format!("{:.2}", game::seconds(date) / 3600.0)
 }
 
 /// Vérifie un dossier de contenus et le résume.
@@ -330,6 +398,7 @@ fn main() -> ExitCode {
             within,
             orbit,
             mine,
+            home,
             ..
         } = action
         else {
@@ -345,7 +414,7 @@ fn main() -> ExitCode {
             &scenario,
             &target,
             (goal, within, orbit),
-            mine.as_deref(),
+            (mine.as_deref(), home),
             &texts,
             language,
         ) {

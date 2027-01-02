@@ -15,8 +15,9 @@ use crate::{
     equipment::{Couch, Engine as Motor, Tank},
     flight::{Drive, FlightError, Goal, Plan, Route, Settings, burnt},
     robot::{Robot, RobotNews, Site, Task},
-    scenario::{Prices, Scenario},
+    scenario::{DockStock, Prices, Scenario},
     system::{Body, BodyKind, State, System, Vector, cross, norm, propagate, scale},
+    trade::{self, Account, Payment, Sale},
 };
 
 /// Date d'un vaisseau amarré, qui ne brûle rien pour rester en place.
@@ -40,6 +41,10 @@ pub enum Fact {
     /// Réservoir presque vide : le vaisseau ne tient plus sa position et se met en orbite autour de ce lieu.
     Orbiting(String),
     Robot(RobotNews),
+    /// Échéance de la dette prélevée.
+    Paid,
+    /// Échéance impayée : la mission est perdue.
+    Missed,
 }
 
 /// Où est le vaisseau.
@@ -92,6 +97,9 @@ pub struct Game<'a> {
     tank_model: &'a Tank,
     couch: &'a Couch,
     prices: Prices,
+    /// Stocks et prix du quai.
+    market: &'a [DockStock],
+    account: Account,
     propellant: ResourceId,
     tank: InventoryId,
     /// Propergol déjà brûlé, sorti du vaisseau.
@@ -164,6 +172,8 @@ impl<'a> Game<'a> {
             tank_model,
             couch,
             prices: scenario.prices,
+            market: &scenario.dock,
+            account: Account::new(scenario.money),
             propellant,
             tank,
             exhaust,
@@ -422,54 +432,159 @@ impl<'a> Game<'a> {
         self.place = Place::At(body.key.clone(), Stay::Hold { position, next });
     }
 
-    /// Charge un matériau du quai.
-    ///
-    /// # Errors
-    /// Refuse hors du quai, ou si la soute ou le quai refusent.
-    pub fn load(&mut self, material: &str, mass: Mass) -> Result<(), FlightError> {
-        self.at_dock()?;
-        self.carry(self.hold.loading(self.content, self.dock, material, mass)?)
+    /// Argent du joueur.
+    #[must_use]
+    pub fn account(&self) -> &Account {
+        &self.account
     }
 
-    /// Décharge un matériau au quai.
-    ///
-    /// # Errors
-    /// Refuse hors du quai, ou si la soute ou le quai refusent.
-    pub fn unload(&mut self, material: &str, mass: Mass) -> Result<(), FlightError> {
-        self.at_dock()?;
-        self.carry(self.hold.unloading(self.content, self.dock, material, mass)?)
+    /// Le vaisseau est-il amarré au quai, où l'on achète et vend ?
+    #[must_use]
+    pub fn is_docked(&self) -> bool {
+        self.at_dock().is_ok()
     }
 
-    /// Remplit le réservoir avec le propergol du quai, autant que possible. Rend la masse ajoutée, en kilogrammes.
+    /// Prix d'une tonne au quai. Refuse un matériau dont il ne fait pas commerce.
+    fn price(&self, material: &str) -> Result<u64, FlightError> {
+        let stock = self.market.iter().find(|stock| stock.material == material);
+        stock.map(|stock| stock.credits_t).ok_or(FlightError::NoBuyer)
+    }
+
+    /// Achète un matériau au quai et le charge en soute. Rend le prix payé.
+    ///
+    /// # Errors
+    /// Refuse hors du quai, sans assez d'argent, ou si la soute ou le quai refusent.
+    pub fn buy(&mut self, material: &str, mass: Mass) -> Result<u64, FlightError> {
+        self.at_dock()?;
+        let order = self.hold.loading(self.content, self.dock, material, mass)?;
+        let needed = trade::cost(mass, self.price(material)?);
+        if needed > self.account.credits() {
+            return Err(FlightError::NoMoney { needed });
+        }
+        self.carry(order)?;
+        self.account.spend(needed);
+        Ok(needed)
+    }
+
+    /// Vend au quai jusqu'à `mass` d'un matériau. Le quai prend ce que sa place permet, le reste demeure en soute.
+    ///
+    /// # Errors
+    /// Refuse hors du quai, ou si rien ne peut être vendu.
+    pub fn sell(&mut self, material: &str, mass: Mass) -> Result<Sale, FlightError> {
+        self.at_dock()?;
+        let credits_t = self.price(material)?;
+        let resource = cargo::material_id(self.content, material)?;
+        let offered = cargo::amount(self.content, resource, mass)?;
+        let unit = self.hold.units().iter().find(|(id, _)| *id == resource);
+        let unit = unit.ok_or(FlightError::NothingToSell)?.1;
+        let hold = self.hold.inventory();
+        let stock = |inventory| self.stores().balance(inventory, resource);
+        let aboard = stock(hold).map_or(0, |balance| balance.free()).min(offered);
+        if aboard == 0 {
+            return Err(FlightError::NothingToSell);
+        }
+        let sold = stock(self.dock).map_or(0, |balance| balance.room()).min(aboard);
+        if sold == 0 {
+            return Err(FlightError::NoBuyer);
+        }
+        self.carry((Line::new(hold, resource, sold), self.dock))?;
+        let mass = Mass::from_milligrams(sold * unit);
+        let credits = trade::worth(mass, credits_t);
+        self.account.earn(credits);
+        Ok(Sale {
+            material: material.to_owned(),
+            mass_kg: mass.milligrams() / 1_000_000,
+            credits,
+        })
+    }
+
+    /// Vend toute la cargaison que le quai peut prendre.
+    ///
+    /// # Errors
+    /// Comme [`Game::sell`].
+    pub fn sell_all(&mut self) -> Result<Vec<Sale>, FlightError> {
+        self.at_dock()?;
+        let (mut sales, mut refusal) = (Vec::new(), FlightError::NothingToSell);
+        for stock in self.market {
+            match self.sell(&stock.material, self.aboard(&stock.material)?) {
+                Ok(sale) => sales.push(sale),
+                Err(FlightError::NothingToSell) => {}
+                Err(FlightError::NoBuyer) => refusal = FlightError::NoBuyer,
+                Err(error) => return Err(error),
+            }
+        }
+        if sales.is_empty() { Err(refusal) } else { Ok(sales) }
+    }
+
+    /// Masse d'un matériau en soute.
+    fn aboard(&self, material: &str) -> Result<Mass, FlightError> {
+        let resource = cargo::material_id(self.content, material)?;
+        let unit = self.hold.units().iter().find(|(id, _)| *id == resource);
+        let stock = self.stores().balance(self.hold.inventory(), resource);
+        let total = unit.zip(stock).map_or(0, |((_, unit), stock)| stock.total * unit);
+        Ok(Mass::from_milligrams(total))
+    }
+
+    /// Paie la révision du moteur.
+    ///
+    /// # Errors
+    /// Refuse hors du quai, ou sans assez d'argent.
+    pub fn overhaul(&mut self) -> Result<(), FlightError> {
+        self.at_dock()?;
+        let needed = self.account.terms().overhaul;
+        let done = self.account.overhaul();
+        done.then_some(()).ok_or(FlightError::NoMoney { needed })
+    }
+
+    /// Paie l'échéance avant sa date.
+    ///
+    /// # Errors
+    /// Refuse hors du quai, ou sans assez d'argent.
+    pub fn pay(&mut self) -> Result<(), FlightError> {
+        self.at_dock()?;
+        let needed = self.account.terms().payment;
+        let done = self.account.pay();
+        done.then_some(()).ok_or(FlightError::NoMoney { needed })
+    }
+
+    /// Achète du propergol pour remplir le réservoir, autant que le quai et l'argent le permettent. Rend la masse
+    /// ajoutée, en kilogrammes.
     ///
     /// # Errors
     /// Refuse hors du quai.
     pub fn refuel(&mut self) -> Result<u64, FlightError> {
-        self.at_dock()?;
-        let stock = |inventory| self.stores().balance(inventory, self.propellant);
-        let free = stock(self.dock).map_or(0, |balance| balance.free());
-        let amount = free.min(self.tank_kg().saturating_sub(self.propellant_kg()));
-        if amount > 0 {
-            self.carry((Line::new(self.dock, self.propellant, amount), self.tank))?;
-        }
-        Ok(amount)
+        self.supply(cargo::PROPELLANT, self.propellant, self.tank)
     }
 
-    /// Complète les pièces de rechange du robot avec celles du quai. Rend la masse ajoutée, en kilogrammes.
+    /// Achète des pièces de rechange pour compléter la réserve du robot. Rend la masse ajoutée, en kilogrammes.
     ///
     /// # Errors
     /// Refuse hors du quai.
     pub fn restock_parts(&mut self) -> Result<u64, FlightError> {
+        self.supply(cargo::SPARE_PARTS, self.robot.part, self.robot.parts)
+    }
+
+    /// Achète de quoi remplir un stock du vaisseau. Rend la masse ajoutée, en kilogrammes.
+    fn supply(&mut self, material: &str, resource: ResourceId, to: InventoryId) -> Result<u64, FlightError> {
         self.at_dock()?;
-        let (part, parts) = (self.robot.part, self.robot.parts);
-        let stock = |inventory| self.stores().balance(inventory, part);
-        let free = stock(self.dock).map_or(0, |balance| balance.free());
-        let amount = free.min(stock(parts).map_or(0, |balance| balance.room()));
-        let before = self.robot.parts_kg(self.stores());
-        if amount > 0 {
-            self.carry((Line::new(self.dock, part, amount), parts))?;
+        // Un quai qui n'en vend pas n'ajoute rien.
+        let Ok(credits_t) = self.price(material) else {
+            return Ok(0);
+        };
+        let unit = self.hold.units().iter().find(|(id, _)| *id == resource);
+        let unit = unit.map_or(0, |(_, unit)| *unit);
+        let stock = |inventory| self.stores().balance(inventory, resource);
+        let amount = stock(self.dock)
+            .map_or(0, |balance| balance.free())
+            .min(stock(to).map_or(0, |balance| balance.room()))
+            .min(self.account.affordable(Mass::from_milligrams(unit), credits_t));
+        if amount == 0 {
+            return Ok(0);
         }
-        Ok(self.robot.parts_kg(self.stores()) - before)
+        self.carry((Line::new(self.dock, resource, amount), to))?;
+        let mass = Mass::from_milligrams(amount * unit);
+        self.account.spend(trade::cost(mass, credits_t));
+        Ok(mass.milligrams() / 1_000_000)
     }
 
     /// Exécute un transport à la première date possible, une nanoseconde plus tard : il entre ainsi dans le journal.
@@ -621,7 +736,8 @@ impl<'a> Game<'a> {
             Place::At(_, Stay::Orbit { .. }) => None,
         };
         let robot = self.robot.next_date(self.engine());
-        [ship, robot].into_iter().flatten().min()
+        let due = self.account.due().filter(|date| *date > now);
+        [ship, robot, due].into_iter().flatten().min()
     }
 
     /// Avance jusqu'à `date`, sans date importante entre les deux, puis applique ce qui s'y passe.
@@ -659,6 +775,13 @@ impl<'a> Game<'a> {
             } else {
                 self.settle(body, position);
             }
+        }
+        if self.account.due().is_some_and(|due| due <= date) {
+            let fact = match self.account.collect() {
+                Payment::Paid => Fact::Paid,
+                _ => Fact::Missed,
+            };
+            self.facts.push((date, fact));
         }
         let mut news = Vec::new();
         let orders = self.robot.update(self.engine.engine(), &seen.robot, &mut news);

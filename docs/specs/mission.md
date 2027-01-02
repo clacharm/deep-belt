@@ -12,6 +12,13 @@ Le récupérateur L’Écope dispose de 3 000 crédits, d’une dette de 12 000 
 4. Extraire par lots. Comparer à chaque lot la durée du retour et la capacité thermique restante. Autoriser le départ avec une soute partielle.
 5. Recalculer le vol chargé, s’amarrer et consulter l’offre actualisée. Vendre, réviser le moteur et régler l’échéance. Afficher le bilan.
 
+## État au 02/01/2027
+
+- La première échéance passe de 48 h à **96 h** : remplir la soute prend environ 60 h, et une sortie complète 82 h.
+- La vente, la révision et l’échéance se font au quai. L’échéance est prélevée à sa date si elle n’a pas été payée avant. Compte insuffisant : mission perdue.
+- Réussite : révision et échéance payées, avec 3 500 crédits en compte. Le but est plus haut que les 3 000 crédits du tableau, car l’achat de l’orbite n’existe pas encore et le propergol ne se paie qu’au plein.
+- Le quai achète et vend au même prix, fixe. Les prix variables et les intérêts viendront plus tard.
+
 ## Recette reproductible
 
 Pour isoler la comptabilité, fixer les frais de propulsion aller et retour à 300 crédits au total et le prix du fer à 120 crédits/t. Geler les autres achats du port durant cet essai.
