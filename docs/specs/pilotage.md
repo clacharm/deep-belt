@@ -198,6 +198,28 @@ Règles proposées, à confirmer :
 - Le risque de vol dépend de la valeur laissée, de la durée et des gardes. Il est tiré d’une graine : rejouée, une partie donne les mêmes vols. Le joueur voit le niveau de risque avant de partir.
 - Robots, drones, gardes et raffineurs s’achètent à quai et sont décrits dans `content/`.
 
+## Salle des marchés
+
+Demande de Cédric du 02/01/2027, à faire. À quai, le joueur ouvre une salle des marchés et y vend son minerai, ou tout ce qui se vend.
+
+**Cours local**
+
+- Un tableau montre chaque matériau : prix d’achat, prix de vente, stock du quai, place libre, quantité en soute et tendance.
+- Le joueur choisit un matériau et une quantité, voit le total, puis confirme. Aujourd’hui, `T` vend tout d’un coup au prix fixe.
+- Le cours dépend du stock du quai : il monte quand le matériau manque et baisse quand le quai se remplit. La consommation de la station et les arrivages au hasard le font donc bouger.
+- Une grosse vente fait baisser le cours pendant la vente. Le total affiché en tient compte.
+- La station achète un peu moins cher qu’elle ne vend : acheter et revendre sur place ne rapporte rien.
+- Une courbe montre l’évolution du cours.
+
+**Cours des autres stations**
+
+- Un cours voyage à la vitesse de la lumière. L’écran montre le dernier cours **reçu** et son âge, par exemple « Callisto, il y a 42 min ».
+- Entre Sillage et ses voisins, à 100 000 km, le retard est d’un tiers de seconde : il ne se remarque pas. Entre Sillage et Jupiter, il va d’environ 20 à 65 minutes selon la position des deux.
+- Le vrai risque vient surtout du voyage : le cours peut changer avant l’arrivée, et un concurrent peut remplir le quai. C’est [l’offre périmée](monde.md).
+- L’écran ne donne jamais le cours actuel d’une station lointaine. Il indique toujours l’âge de l’information.
+
+La règle du prix appartient à la simulation, identique dans la fenêtre et dans le terminal. Elle remplacera le prix fixe de [la mission](mission.md), dont l’équilibre sera à revoir.
+
 ## Système solaire, champs d’astéroïdes et lunes
 
 Demandes de Cédric du 02/01/2027, à faire.
@@ -261,14 +283,15 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 6. **Flotte** : acheter d’autres robots. Livré.
 7. **Arrivages** : des lots tirés au hasard au quai. Livré.
 8. **Approche** : hauteur choisie, relief et détection d’obstacle.
-9. **Système solaire** : planètes à leur vraie place, Cérès, autres stations, puis lunes et champs d’astéroïdes.
-10. **Raffinage** : un robot raffineur et la vente de matière raffinée.
-11. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
-12. **Expertise** : une première sonde et des teneurs incertaines.
-13. **Détection** : des corps à découvrir autour du vaisseau.
-14. **Vol et gardes** : des sites à protéger.
-15. **Améliorations** : couchettes, moteur, instruments et autres équipements.
-16. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
+9. **Salle des marchés** : cours local selon le stock, vente et achat au choix.
+10. **Système solaire** : planètes à leur vraie place, Cérès, autres stations avec leurs cours reçus en retard, puis lunes et champs d’astéroïdes.
+11. **Raffinage** : un robot raffineur et la vente de matière raffinée.
+12. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
+13. **Expertise** : une première sonde et des teneurs incertaines.
+14. **Détection** : des corps à découvrir autour du vaisseau.
+15. **Vol et gardes** : des sites à protéger.
+16. **Améliorations** : couchettes, moteur, instruments et autres équipements.
+17. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
 
 ## Essais attendus
 
