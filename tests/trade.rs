@@ -130,7 +130,7 @@ fn a_missed_instalment_loses_the_mission() {
     assert_eq!(game.account().payment(), Payment::Missed);
     assert_eq!((game.account().credits(), game.account().debt()), (499, 12_000));
     assert_eq!(game.account().outcome(), Outcome::Lost);
-    assert_eq!(game.pay(), Err(FlightError::NoMoney { needed: 500 }));
+    assert_eq!(game.pay(), Err(FlightError::Overdue));
 }
 
 #[test]
@@ -170,4 +170,44 @@ fn the_first_mission_can_be_won_from_the_terminal() {
         "{text}"
     );
     assert!(text.contains("Mission réussie"), "{text}");
+}
+
+/// Un achat juste avant l'échéance est payé avant elle : rien n'est livré gratuitement.
+#[test]
+fn a_purchase_at_the_last_moment_is_paid() {
+    let content = content(&[("credits = 3_000", "credits = 1_000")]);
+    let mut game = game(&content);
+    game.advance_to(SimTime(96 * HOUR - 1)).unwrap();
+    assert_eq!(game.buy(IRON, mass(6_000)).unwrap(), 720);
+    assert_eq!(game.account().credits(), 280);
+    assert_eq!(game.account().payment(), Payment::Missed);
+}
+
+#[test]
+fn a_cargo_the_dock_does_not_trade_has_no_buyer() {
+    let content = content(&[(
+        "cargo = []",
+        "cargo = [{ material = \"space:nickel_ore\", mass_kg = 500 }]",
+    )]);
+    let mut game = game(&content);
+    assert_eq!(game.sell_all(), Err(FlightError::NoBuyer));
+    assert_eq!(game.hold().loaded_kg(game.stores()), 500);
+}
+
+/// Rentrer à vide n'empêche ni de payer ni de voir le bilan.
+#[test]
+fn an_empty_return_still_pays_what_is_due() {
+    let output = Command::new(env!("CARGO_BIN_EXE_deep-belt"))
+        .args(["fly", "space:lot_7", "--goal", "cost", "--home", "--lang", "fr"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("rien à vendre"), "{text}");
+    assert!(
+        text.contains("Compte : 1700 crédits | Dette : 11500 crédits"),
+        "{text}"
+    );
+    assert!(text.contains("Mission en cours"), "{text}");
 }

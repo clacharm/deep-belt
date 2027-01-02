@@ -458,12 +458,16 @@ impl<'a> Game<'a> {
         self.at_dock()?;
         let order = self.hold.loading(self.content, self.dock, material, mass)?;
         let needed = trade::cost(mass, self.price(material)?);
-        if needed > self.account.credits() {
+        self.pay_and_carry(needed, order)?;
+        Ok(needed)
+    }
+
+    /// Paie puis transporte. Le transport avance l'horloge : payer après laisserait l'échéance passer devant.
+    fn pay_and_carry(&mut self, needed: u64, order: Move) -> Result<(), FlightError> {
+        if !self.account.spend(needed) {
             return Err(FlightError::NoMoney { needed });
         }
-        self.carry(order)?;
-        self.account.spend(needed);
-        Ok(needed)
+        self.carry(order).inspect_err(|_| self.account.refund(needed))
     }
 
     /// Vend au quai jusqu'à `mass` d'un matériau. Le quai prend ce que sa place permet, le reste demeure en soute.
@@ -504,12 +508,17 @@ impl<'a> Game<'a> {
     /// Comme [`Game::sell`].
     pub fn sell_all(&mut self) -> Result<Vec<Sale>, FlightError> {
         self.at_dock()?;
-        let (mut sales, mut refusal) = (Vec::new(), FlightError::NothingToSell);
+        // Une cargaison dont le quai ne fait pas commerce n'a pas d'acheteur.
+        let refusal = if self.hold.loaded_kg(self.stores()) > 0 {
+            FlightError::NoBuyer
+        } else {
+            FlightError::NothingToSell
+        };
+        let mut sales = Vec::new();
         for stock in self.market {
             match self.sell(&stock.material, self.aboard(&stock.material)?) {
                 Ok(sale) => sales.push(sale),
-                Err(FlightError::NothingToSell) => {}
-                Err(FlightError::NoBuyer) => refusal = FlightError::NoBuyer,
+                Err(FlightError::NothingToSell | FlightError::NoBuyer) => {}
                 Err(error) => return Err(error),
             }
         }
@@ -539,9 +548,12 @@ impl<'a> Game<'a> {
     /// Paie l'échéance avant sa date.
     ///
     /// # Errors
-    /// Refuse hors du quai, ou sans assez d'argent.
+    /// Refuse hors du quai, sans assez d'argent, ou après sa date.
     pub fn pay(&mut self) -> Result<(), FlightError> {
         self.at_dock()?;
+        if self.account.payment() == Payment::Missed {
+            return Err(FlightError::Overdue);
+        }
         let needed = self.account.terms().payment;
         let done = self.account.pay();
         done.then_some(()).ok_or(FlightError::NoMoney { needed })
@@ -581,9 +593,9 @@ impl<'a> Game<'a> {
         if amount == 0 {
             return Ok(0);
         }
-        self.carry((Line::new(self.dock, resource, amount), to))?;
         let mass = Mass::from_milligrams(amount * unit);
-        self.account.spend(trade::cost(mass, credits_t));
+        let order = (Line::new(self.dock, resource, amount), to);
+        self.pay_and_carry(trade::cost(mass, credits_t), order)?;
         Ok(mass.milligrams() / 1_000_000)
     }
 

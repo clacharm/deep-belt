@@ -13,7 +13,6 @@ use deep_belt::{
     robot::RobotNews,
     system::norm,
     texts,
-    trade::Payment,
 };
 use simwright::{
     engine::SimTime,
@@ -301,19 +300,32 @@ impl Trip<'_> {
 
     /// Vend la cargaison, paie la révision et l'échéance, puis affiche le bilan.
     fn trade(&mut self) -> Result<(), FlightError> {
-        for sale in self.game.sell_all()? {
-            let name = self.say(&sale.material, &[]);
-            let arguments: [(&str, &dyn std::fmt::Display); 3] = [
-                ("mass", &sale.mass_kg),
-                ("material", &name),
-                ("credits", &sale.credits),
-            ];
-            println!("{}", self.say("fly.sold", &arguments));
+        // Un refus n'empêche pas la suite : on paie ce qu'on peut, et le bilan s'affiche toujours.
+        match self.game.sell_all() {
+            Ok(sales) => {
+                for sale in sales {
+                    let name = self.say(&sale.material, &[]);
+                    let arguments: [(&str, &dyn std::fmt::Display); 3] = [
+                        ("mass", &sale.mass_kg),
+                        ("material", &name),
+                        ("credits", &sale.credits),
+                    ];
+                    println!("{}", self.say("fly.sold", &arguments));
+                }
+            }
+            Err(error @ (FlightError::NothingToSell | FlightError::NoBuyer)) => {
+                println!("{}", self.say(error.key(), &[]));
+            }
+            Err(error) => return Err(error),
         }
-        self.game.overhaul()?;
-        // Une échéance manquée ne se rattrape pas : le bilan le dira.
-        if self.game.account().payment() == Payment::Due {
-            self.game.pay()?;
+        // L'échéance d'abord : elle seule fait perdre la mission.
+        for result in [self.game.pay(), self.game.overhaul()] {
+            match result {
+                Err(error @ (FlightError::NoMoney { .. } | FlightError::Overdue)) => {
+                    println!("{}", self.say(error.key(), &[]));
+                }
+                other => other?,
+            }
         }
         let account = self.game.account();
         println!(

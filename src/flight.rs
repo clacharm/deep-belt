@@ -55,6 +55,9 @@ pub enum FlightError {
     /// Somme nécessaire, en crédits.
     #[error("argent insuffisant : {needed} crédits nécessaires")]
     NoMoney { needed: u64 },
+    /// L'échéance n'a pas été payée à sa date.
+    #[error("échéance dépassée")]
+    Overdue,
     /// Le quai ne prend pas ce matériau, ou n'a plus de place.
     #[error("pas d'acheteur")]
     NoBuyer,
@@ -87,6 +90,7 @@ impl FlightError {
             Self::RobotBroken => "flight_error.robot_broken",
             Self::NoParts { .. } => "flight_error.no_parts",
             Self::NoMoney { .. } => "flight_error.no_money",
+            Self::Overdue => "flight_error.overdue",
             Self::NoBuyer => "flight_error.no_buyer",
             Self::NothingToSell => "flight_error.nothing_to_sell",
             Self::NoDeposit => "flight_error.no_deposit",
