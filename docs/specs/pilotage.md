@@ -163,10 +163,11 @@ Les modèles vont du robot d’occasion, lent et fragile, au robot spécialisé.
 
 - Le vaisseau a un seul robot, décrit dans `content/robots/`. Chaque lieu donne la liste de ce qu’il contient, connue d’avance : l’expertise viendra avec les sondes.
 - Le robot rapporte un chargement entier par trajet. Le minerai entre en soute à la fin du trajet.
-- La batterie et l’usure se comptent en trajets. Le robot vide sa batterie, se recharge à bord, puis repart seul.
-- La panne arrive à un nombre de trajets connu, chargement livré. L’entretien, fait avant, est plus court que la réparation. Il se demande pour une date : le robot finit d’abord son trajet.
+- La batterie contient de l’énergie, et chaque trajet en prend autant. Le robot vide sa batterie, se recharge à bord, puis repart seul.
+- La panne arrive à un nombre de trajets connu, chargement livré. L’entretien, fait avant, est plus court que la réparation. Il se demande pour une date : le robot finit d’abord son trajet, et reprend sa mission ensuite.
+- Entretien et réparation usent des pièces de rechange, prises dans la réserve du robot. Elle se remplit à quai.
 - Le vaisseau ne part pas sans son robot. Un trajet commencé se termine toujours.
-- La recharge ne consomme encore rien du vaisseau. Les batteries du moteur Simwright, disponibles depuis sa révision `cae2699b`, remplaceront ce comptage.
+- Batterie, usure et entretien sont tenus par le moteur Simwright : un robot est une de ses machines. La recharge ne consomme encore rien du vaisseau.
 
 ## Améliorations
 

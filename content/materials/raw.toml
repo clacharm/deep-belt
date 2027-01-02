@@ -67,3 +67,9 @@ quantum_mg = 1_000_000
 id = "space:propellant"
 unit = "kilogram"
 quantum_mg = 1_000_000
+
+# Pièces de rechange des robots. Identifiant réservé, comme le propergol.
+[[resources]]
+id = "space:spare_parts"
+unit = "kilogram"
+quantum_mg = 1_000_000

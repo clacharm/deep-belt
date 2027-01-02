@@ -237,9 +237,11 @@ fn mining(
         for (date, fact) in facts {
             let Fact::Robot(news) = fact else { continue };
             match news {
-                RobotNews::Broken => game.service_robot(game.now()),
-                RobotNews::Serviced => game.mine(material)?,
-                RobotNews::Back | RobotNews::HoldFull | RobotNews::Exhausted => done = true,
+                RobotNews::Broken => game.service_robot(game.now())?,
+                RobotNews::Serviced => {}
+                RobotNews::Back | RobotNews::HoldFull | RobotNews::Exhausted | RobotNews::NoParts => {
+                    done = true
+                }
             }
             let loaded = game.hold().loaded_kg(game.stores());
             let news = texts.text(language, news.key(), &[]);

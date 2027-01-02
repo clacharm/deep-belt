@@ -36,7 +36,7 @@ fn errors(materials: &[(&str, &str)], ships: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn shipped_content_is_valid_and_named() {
     let content = Content::load(&Sources::read(Path::new(ROOT)).unwrap()).unwrap();
-    assert_eq!(content.materials().count(), 13);
+    assert_eq!(content.materials().count(), 14);
     assert_eq!(
         content.ship("space:ecope").unwrap().cargo_capacity,
         Mass::from_kilograms(20_000).unwrap()
@@ -190,12 +190,24 @@ fn equipment_errors_give_their_place() {
         (0, "exhaust_m_s = 30_000", "", "exhaust_m_s"),
         (1, "propellant_kg = 10_000", "propellant_kg = -1", "propellant_kg"),
         (2, "sustained_milli_g = 1_000", "sustained_g = 1", "sustained_g"),
+        (3, "battery_wh = 8_000", "battery_wh = 999", "battery_wh"),
+        (
+            3,
+            "repair_parts_kg = 80",
+            "repair_parts_kg = 201",
+            "repair_parts_kg",
+        ),
     ] {
         let mut sources = Sources::read(Path::new(ROOT)).unwrap();
-        let file = [&mut sources.engines, &mut sources.tanks, &mut sources.couches]
-            .into_iter()
-            .nth(kind)
-            .unwrap();
+        let file = [
+            &mut sources.engines,
+            &mut sources.tanks,
+            &mut sources.couches,
+            &mut sources.robots,
+        ]
+        .into_iter()
+        .nth(kind)
+        .unwrap();
         assert!(file[0].text.contains(from));
         file[0].text = file[0].text.replace(from, to);
         let name = file[0].name.clone();

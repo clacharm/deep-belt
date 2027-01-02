@@ -67,12 +67,14 @@ Tous les champs sont obligatoires et un champ inconnu est refusé.
 | `content/engines/` | exhaust_m_s | Vitesse d’éjection : plus elle est grande, moins le moteur consomme |
 | `content/tanks/` | propellant_kg | Propergol contenu dans le réservoir plein |
 | `content/couches/` | sustained_milli_g | Accélération supportée longtemps, en millièmes de la pesanteur terrestre |
-| `content/robots/` | load_kg, trip_minutes | Minerai rapporté par trajet, et durée d’un aller-retour |
-| `content/robots/` | battery_trips, charge_minutes | Trajets avec une batterie pleine, et durée d’une recharge complète |
+| `content/robots/` | load_kg, trip_minutes, trip_w | Minerai rapporté par trajet, durée d’un aller-retour et puissance utilisée |
+| `content/robots/` | battery_wh, charge_w | Énergie de la batterie pleine, au moins un trajet, et puissance de la recharge à bord |
 | `content/robots/` | trips_before_failure | Trajets entre deux entretiens. Au-delà, le robot est en panne |
-| `content/robots/` | service_minutes, repair_minutes | Durée de l’entretien, et de la réparation après une panne |
+| `content/robots/` | service_minutes, service_parts_kg | Durée de l’entretien, et pièces de rechange usées |
+| `content/robots/` | repair_minutes, repair_parts_kg | De même pour la réparation après une panne |
+| `content/robots/` | parts_kg | Pièces de rechange à bord quand la réserve est pleine, comme au départ |
 
-Le propergol est le matériau `space:propellant`, compté au kilogramme. Cet identifiant est réservé par le jeu.
+Le propergol est le matériau `space:propellant`, compté au kilogramme. Les pièces de rechange sont le matériau `space:spare_parts`. Ces deux identifiants sont réservés par le jeu.
 
 **Systèmes**, dans `content/systems/*.toml`, un par fichier, lus par `src/system.rs`.
 
