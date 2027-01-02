@@ -17,6 +17,10 @@ const HOUR: u64 = 3_600_000_000_000;
 fn content(changes: &[(&str, &str)]) -> Content {
     let mut sources = Sources::read(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/content"))).unwrap();
     let text = &mut sources.scenarios[0].text;
+    // Sans arrivage ni consommation : seuls les échanges du joueur changent le quai.
+    text.truncate(text.find("# Arrivages au quai").unwrap());
+    let kept = text.lines().filter(|line| !line.starts_with("hourly_use_kg"));
+    *text = kept.map(|line| format!("{line}\n")).collect();
     for (from, to) in changes {
         assert_eq!(text.matches(from).count(), 1, "{from}");
         *text = text.replace(from, to);

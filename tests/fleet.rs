@@ -88,7 +88,7 @@ fn more_robots_fill_the_hold_faster() {
 fn a_robot_is_paid_and_takes_a_bay() {
     let content = content(&[
         ("robot_bays = 3", "robot_bays = 2"),
-        ("credits = 3_000", "credits = 3_600"),
+        ("\ncredits = 3_000", "\ncredits = 3_600"),
     ]);
     let mut game = docked(&content);
     let mass = game.mass_kg();
@@ -109,7 +109,7 @@ fn a_robot_is_paid_and_takes_a_bay() {
 
 #[test]
 fn a_robot_too_expensive_stays_at_the_dock() {
-    let content = content(&[("credits = 3_000", "credits = 899")]);
+    let content = content(&[("\ncredits = 3_000", "\ncredits = 899")]);
     let mut game = docked(&content);
     assert_eq!(game.buy_robot(0), Err(FlightError::NoMoney { needed: 900 }));
     assert_eq!(

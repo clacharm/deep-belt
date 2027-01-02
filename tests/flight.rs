@@ -137,9 +137,10 @@ fn a_change_of_mass_cancels_the_plan() {
     let content = content();
     let mut game = game(&content);
     let old = fastest(&game, LOT);
-    game.buy("space:iron_ore", Mass::from_kilograms(10_000).unwrap())
+    // La station garde les 150 kg de fer de l'heure en cours.
+    game.buy("space:iron_ore", Mass::from_kilograms(9_000).unwrap())
         .unwrap();
-    assert_eq!(game.mass_kg(), 50_000);
+    assert_eq!(game.mass_kg(), 49_000);
     assert_eq!(game.depart(old.clone()), Err(FlightError::Stale));
     assert_eq!(game.location(), Some(SILLAGE));
 

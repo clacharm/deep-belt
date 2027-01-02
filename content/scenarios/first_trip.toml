@@ -8,6 +8,8 @@ ship = "space:ecope"
 propellant_kg = 10_000
 # Coût d'une heure de vol, pour comparer les vols.
 hour_credits = 8
+# Graine des arrivages : une autre valeur donne une autre partie.
+seed = 2_027
 cargo = []
 
 # Argent, en crédits. Il faut payer la révision du moteur et la première échéance de la dette, et finir avec `goal`.
@@ -25,24 +27,28 @@ material = "space:iron_ore"
 capacity_kg = 40_000
 initial_kg = 10_000
 credits_t = 120
+hourly_use_kg = 150
 
 [[dock]]
 material = "space:ice"
 capacity_kg = 30_000
 initial_kg = 5_000
 credits_t = 60
+hourly_use_kg = 120
 
 [[dock]]
 material = "space:propellant"
 capacity_kg = 50_000
 initial_kg = 50_000
 credits_t = 50
+hourly_use_kg = 80
 
 [[dock]]
 material = "space:spare_parts"
 capacity_kg = 2_000
 initial_kg = 2_000
 credits_t = 2_000
+hourly_use_kg = 2
 
 # Robots à vendre au quai, un par entrée, livrés chargés avec leurs pièces de rechange.
 [[robots]]
@@ -56,3 +62,23 @@ credits = 900
 [[robots]]
 model = "space:yard_robot"
 credits = 2_600
+
+# Arrivages au quai, tirés au hasard. Ce qui n'entre pas est perdu.
+[deliveries]
+shortest_hours = 20
+longest_hours = 60
+lots = [
+    { material = "space:ice", least_kg = 5_000, most_kg = 15_000, weight = 3 },
+    { material = "space:propellant", least_kg = 5_000, most_kg = 15_000, weight = 3 },
+    { material = "space:spare_parts", least_kg = 100, most_kg = 500, weight = 2 },
+    { material = "space:iron_ore", least_kg = 5_000, most_kg = 15_000, weight = 1 },
+]
+
+# Robots qui arrivent au marché, avec un prix tiré entre deux bornes.
+[robot_deliveries]
+shortest_hours = 40
+longest_hours = 120
+lots = [
+    { model = "space:worn_robot", least_credits = 700, most_credits = 1_100, weight = 3 },
+    { model = "space:yard_robot", least_credits = 2_200, most_credits = 3_000, weight = 1 },
+]

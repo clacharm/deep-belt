@@ -896,6 +896,14 @@ fn advance(mut session: ResMut<Session>, time: Res<Time>) {
                     }
                     Fact::Paid => session.say("client.paid", &[]),
                     Fact::Missed => session.say("client.missed", &[]),
+                    Fact::Delivered(material, mass) => {
+                        let name = session.say(&material, &[]);
+                        session.say("client.delivered", &[("mass", &mass), ("material", &name)])
+                    }
+                    Fact::RobotForSale(model) => {
+                        let name = session.say(&model, &[]);
+                        session.say("client.robot_for_sale", &[("robot", &name)])
+                    }
                     Fact::Orbiting(_) => session.say("client.forced_orbit", &[]),
                 };
                 session.announce(text);
@@ -1152,6 +1160,10 @@ fn read_out(
     lines.push(session.say("client.propellant", &[("left", &left), ("full", &full)]));
     lines.extend(session.robot_lines());
     lines.extend(session.money_lines());
+    if let Some(next) = game.next_delivery().filter(|_| game.is_docked()) {
+        let left = view::clock(seconds(next) - now);
+        lines.push(session.say("client.next_delivery", &[("time", &left)]));
+    }
     let rate = if session.paused {
         session.say("client.paused", &[])
     } else {

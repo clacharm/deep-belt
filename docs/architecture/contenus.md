@@ -127,6 +127,11 @@ payment_hour = 96
 overhaul = 800
 goal = 3_500
 
+[deliveries]
+shortest_hours = 20
+longest_hours = 60
+lots = [{ material = "space:iron_ore", least_kg = 5_000, most_kg = 15_000, weight = 1 }]
+
 [[robots]]
 model = "space:worn_robot"
 credits = 900
@@ -148,7 +153,10 @@ credits_t = 120
 | money | `credits` et `debt` au départ. `payment` : première échéance, au plus `debt`, prélevée à l’heure `payment_hour` (de 1 à 1 000 000). `overhaul` : prix de la révision. `goal` : argent à posséder, révision et échéance payées. `overhaul` et `goal` strictement positifs |
 | cargo | Cargaison de départ, liste vide admise. Chaque matériau une fois, masse strictement positive. Le total tient dans la soute |
 | robots | Robots à vendre au quai, liste vide admise. `model` : un robot existant. `credits` : prix strictement positif. Chacun est livré chargé, avec ses pièces |
-| dock | Stocks du quai. Chaque matériau une fois, `capacity_kg` strictement positif, `initial_kg` entre zéro et `capacity_kg`. `credits_t` : prix d’une tonne, strictement positif, à l’achat comme à la vente |
+| seed | Graine des tirages, zéro par défaut. La même graine redonne les mêmes arrivages |
+| deliveries | Facultatif. Arrivages au quai : délai entre deux, en heures, et lots possibles. `weight` : fréquence relative, de 1 à 1000. Ce qui n’entre pas est perdu |
+| robot_deliveries | Facultatif. De même pour les robots à vendre, avec `model`, `least_credits` et `most_credits`. Le marché en garde cinq au plus |
+| dock | Stocks du quai. `hourly_use_kg`, facultatif : ce que la station consomme par heure. Chaque matériau une fois, `capacity_kg` strictement positif, `initial_kg` entre zéro et `capacity_kg`. `credits_t` : prix d’une tonne, strictement positif, à l’achat comme à la vente |
 
 Les masses sont des kilogrammes entiers, multiples de l’unité de stock du matériau. Les références se contrôlent une fois les matériaux et les vaisseaux valides. La date initiale s’ajoutera avec le module qui l’utilise.
 

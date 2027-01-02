@@ -50,6 +50,8 @@ Ces demandes sont ouvertes dans Deep Belt. Les signatures ci-dessous décrivent 
 
 **Impact et recette.** L’usine pourra acheter ses intrants avec la même transaction. Deux vendeurs offrent chacun 15 t à 120 crédits/t pour 6 t libres. Le total payé vaut 720 crédits si les fonds suffisent. Aucun second paiement après rejeu.
 
+**État au 02/01/2027**, révision `5a075369`. Le moteur livre des lots au hasard (`Engine::add_source`) et crée des machines en cours de partie (`Recorder::add_machine`). Essais de réception : `tests/arrivals.rs`. Une source ne livre que des matériaux : Deep Belt tire lui-même les robots à vendre, avec `Random`. Offres datées, prix limite et transporteurs restent ouverts.
+
 ## A6 · Agents, connaissances et règles
 
 **Besoin.** Un capitaine agit sur un cours périmé. Un contremaître peut de même recevoir tardivement un signal de panne. Mutualiser agents, métiers, quarts, compétences, besoins, organisations, relations, observations et mémoire.

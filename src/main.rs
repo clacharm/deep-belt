@@ -187,6 +187,16 @@ impl Trip<'_> {
                 Fact::Ignition => event("fly.ignition"),
                 Fact::Paid => event("fly.paid"),
                 Fact::Missed => event("fly.missed"),
+                Fact::Delivered(material, mass) => {
+                    let name = self.say(material, &[]);
+                    let arguments: [(&str, &dyn std::fmt::Display); 3] =
+                        [("hours", &hours), ("mass", mass), ("material", &name)];
+                    self.say("fly.delivered", &arguments)
+                }
+                Fact::RobotForSale(model) => {
+                    let name = self.say(model, &[]);
+                    self.say("fly.robot_for_sale", &[("hours", &hours), ("robot", &name)])
+                }
                 Fact::Arrived(place) => at("fly.arrived", place),
                 Fact::Orbiting(place) => at("fly.orbiting", place),
                 Fact::Robot(robot, news) => {
