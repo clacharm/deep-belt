@@ -17,7 +17,11 @@ use bevy::{
 };
 use deep_belt::game::seconds;
 
-use crate::{Session, View, orders};
+use crate::{
+    Session, View,
+    computer::{Aim, Framing},
+    orders,
+};
 
 /// Moment où prendre une image.
 #[derive(Clone, Copy)]
@@ -30,16 +34,59 @@ enum When {
     Arrived,
 }
 
-const SHOTS: [(&str, View, When); 8] = [
-    ("1-dock", View::Chase, When::Docked),
-    ("2-departure", View::Chase, When::After(60.0)),
-    ("3-map", View::Map, When::After(15_000.0)),
-    ("4-braking", View::Chase, When::Before(3_000.0)),
-    ("5-approach", View::Chase, When::Before(250.0)),
-    ("6-approach-cockpit", View::Cockpit, When::Before(120.0)),
-    ("7-arrival", View::Chase, When::Arrived),
-    ("8-arrival-cockpit", View::Cockpit, When::Arrived),
+const SHOTS: [(&str, Shot, When); 11] = [
+    ("01-dock", Shot::Outside, When::Docked),
+    (
+        "02-computer",
+        Shot::Computer(Aim::Propellant, Framing::Transfer),
+        When::Docked,
+    ),
+    (
+        "03-orbits",
+        Shot::Computer(Aim::Propellant, Framing::Orbits),
+        When::Docked,
+    ),
+    (
+        "04-system",
+        Shot::Computer(Aim::Time, Framing::System),
+        When::Docked,
+    ),
+    ("05-departure", Shot::Outside, When::After(60.0)),
+    ("06-in-flight", Shot::Following, When::After(15_000.0)),
+    ("07-braking", Shot::Outside, When::Before(3_000.0)),
+    ("08-approach", Shot::Outside, When::Before(250.0)),
+    ("09-approach-cockpit", Shot::Cockpit, When::Before(120.0)),
+    ("10-arrival", Shot::Outside, When::Arrived),
+    ("11-arrival-cockpit", Shot::Cockpit, When::Arrived),
 ];
+
+/// Ce que montre une image.
+#[derive(Clone, Copy)]
+enum Shot {
+    Outside,
+    Cockpit,
+    /// Calculateur, avec un objectif et une vue, au milieu du vol préparé.
+    Computer(Aim, Framing),
+    /// Calculateur pendant un vol.
+    Following,
+}
+
+fn show(session: &mut Session, shot: Shot) {
+    match shot {
+        Shot::Outside => session.view = View::Chase,
+        Shot::Cockpit => session.view = View::Cockpit,
+        Shot::Following => {
+            session.computer.framing = Framing::Transfer;
+            session.open_computer();
+        }
+        Shot::Computer(aim, framing) => {
+            session.computer.aim = aim;
+            session.computer.framing = framing;
+            session.open_computer();
+            session.computer.shown = 50;
+        }
+    }
+}
 
 /// Nombre d'affichages avant de prendre l'image : la scène se pose.
 const SETTLE: u32 = 150;
@@ -108,7 +155,9 @@ fn run(
         return;
     }
     session.paused = true;
-    session.view = view;
+    if capture.frames == 0 {
+        show(&mut session, view);
+    }
     capture.frames += 1;
     if capture.frames == SETTLE {
         let path = capture.folder.join(format!("{name}.png"));

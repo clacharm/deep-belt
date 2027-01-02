@@ -20,7 +20,8 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 - Automatic flight plans for the shortest flight, the least propellant, the lowest cost or the gentlest acceleration: `deep-belt fly space:lot_7 --goal propellant --within 24`.
 - Engine, tank and crew couches are separate pieces of equipment, each in its own content file.
 - Refuelling at the dock.
-- 3D window, made with Bevy in the separate package `client/`: outside view, cockpit and map of the trip.
+- 3D window, made with Bevy in the separate package `client/`: outside view, cockpit and flight computer.
+- Flight computer: choose the destination, the goal, the thrust and the coasting time, and see the trip between the two orbits with the meeting point.
 - Piloted flight to a moving place, with a change of course in flight. `deep-belt fly space:lot_7` flies it in the terminal.
 - First star system, in `content/systems/`: the station Sillage and the asteroid Lot 7, each on its orbit.
 - Cargo hold shared by all materials. Its capacity is read from the ship file, so it changes without recompiling.
