@@ -29,6 +29,8 @@ features = [
     "bevy_post_process",
     "bevy_gizmos_render",
     "bevy_ui_render",
+    "bevy_ui_widgets",
+    "ui_picking",
     "default_font",
     "system_font_discovery",
     "tonemapping_luts",

@@ -179,3 +179,18 @@ fn the_ship_leaves_from_an_orbit() {
     assert!((norm(position(&game)) - 1_800.0).abs() < 0.01);
     assert!(seconds(game.now()) > 3_600.0);
 }
+
+/// Lot 7 : 1,2 km de diamètre, 2 500 kg/m³.
+#[test]
+fn a_place_gives_its_mass_gravity_and_deposits() {
+    let content = full();
+    let game = Game::new(&content, content.scenario("space:first_trip").unwrap()).unwrap();
+    let lot = game.system().body("space:lot_7").unwrap();
+    assert!((lot.mass_kg() / 2.262e12 - 1.0).abs() < 1e-3);
+    assert!((lot.surface_gravity() / 4.19e-4 - 1.0).abs() < 1e-2);
+    let shares = lot.shares();
+    assert_eq!((shares[0].0, shares[1].0), ("space:iron_ore", "space:ice"));
+    assert!((shares[0].1 - 400.0 / 4.3).abs() < 1e-9);
+    assert!((shares[0].1 + shares[1].1 - 100.0).abs() < 1e-9);
+    assert!(game.system().body("space:sillage").unwrap().shares().is_empty());
+}

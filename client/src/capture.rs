@@ -19,7 +19,7 @@ use deep_belt::game::seconds;
 
 use crate::{
     Label, Place, Session, Ship, View,
-    computer::{Aim, Framing},
+    computer::{Aim, Centre, Framing},
     fleet::FleetModel,
     models::Workshop,
     orders,
@@ -38,7 +38,7 @@ enum When {
     Orbited(f64),
 }
 
-const SHOTS: [(&str, Shot, When); 16] = [
+const SHOTS: [(&str, Shot, When); 18] = [
     ("01-dock", Shot::Dock, When::Docked),
     (
         "02-computer",
@@ -55,6 +55,8 @@ const SHOTS: [(&str, Shot, When); 16] = [
         Shot::Computer(Aim::Time, Framing::System),
         When::Docked,
     ),
+    ("04b-centred", Shot::Centred, When::Docked),
+    ("04c-help", Shot::Help, When::Docked),
     ("05-departure", Shot::Outside, When::After(60.0)),
     ("06-in-flight", Shot::Following, When::After(15_000.0)),
     ("07-braking", Shot::Outside, When::Before(3_000.0)),
@@ -80,6 +82,10 @@ enum Shot {
     Robot,
     /// Calculateur, avec un objectif et une vue, au milieu du vol préparé.
     Computer(Aim, Framing),
+    /// Calculateur centré sur le lieu choisi, liste classée par durée.
+    Centred,
+    /// Trajet chargé, avec toutes les touches.
+    Help,
     /// Calculateur pendant un vol.
     Following,
     /// Mise en orbite, vue de dehors.
@@ -94,7 +100,10 @@ fn show(session: &mut Session, shot: Shot) {
             session.view = View::Chase;
             session.buy_robot();
         }
-        Shot::Outside | Shot::Fleet => session.view = View::Chase,
+        Shot::Outside | Shot::Fleet => {
+            session.help = false;
+            session.view = View::Chase;
+        }
         Shot::Robot => session.view = View::Robot,
         Shot::Orbit => {
             session.view = View::Chase;
@@ -102,15 +111,31 @@ fn show(session: &mut Session, shot: Shot) {
             session.toggle_robots();
         }
         Shot::Cockpit => session.view = View::Cockpit,
+        Shot::Centred => {
+            session.computer.framing = Framing::Transfer;
+            session.computer.centre = Centre::Target;
+            session.computer.by_time = true;
+            session.open_computer();
+            session.next_stop(true);
+            session.computer.shown = 30.0;
+        }
+        Shot::Help => {
+            session.next_stop(false);
+            session.load();
+            session.view = View::Chase;
+            session.help = true;
+        }
         Shot::Following => {
+            session.help = false;
+            session.computer.centre = Centre::Trip;
             session.computer.framing = Framing::Transfer;
             session.open_computer();
         }
         Shot::Computer(aim, framing) => {
-            session.computer.aim = aim;
+            session.computer.choices.aim = aim;
             session.computer.framing = framing;
             session.open_computer();
-            session.computer.shown = 50;
+            session.computer.shown = 50.0;
         }
     }
 }
@@ -249,6 +274,7 @@ fn run(
         (When::After(wait), Some(plan)) => now - seconds(plan.departure) >= wait,
         (When::Before(left), Some(plan)) => seconds(plan.arrival) - now <= left,
         (When::After(_) | When::Before(_), None) => {
+            session.load();
             session.depart();
             false
         }

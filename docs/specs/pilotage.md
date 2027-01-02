@@ -58,6 +58,18 @@ Un écran de la fenêtre, avec l’aspect d’un ordinateur de bord, sert à pr�
 - la trajectoire, avec une couleur par phase : accélération, balistique, freinage ;
 - le vaisseau et la cible à une même date, que le joueur déplace le long du vol.
 
+**Carte et liste des lieux.** Demande de Cédric du 02/01/2027, livrée. Les orbites sont dessinées dans toutes les vues. À droite, les lieux sont classés par distance ou par durée du vol le plus rapide. Ceux que le propergol ne permet pas d’atteindre sont à la fin. La carte se centre sur le trajet, le vaisseau ou le lieu choisi.
+
+**Fiche d’un lieu.** Demande de Cédric du 02/01/2027. Première version livrée : taille, masse, gravité au sol et part en % de chaque matériau à extraire, d’après le catalogue. À faire : des valeurs qui dépendent de ce que le joueur sait, voir [les sondes](#sondes-et-expertise).
+
+**Simuler, charger, partir.** Demande de Cédric du 02/01/2027, livrée.
+
+1. **Simuler** : le vol défile sur la carte, avec la vitesse et le propergol à chaque moment. Rien n’est engagé.
+2. **Charger** : le trajet va dans l’ordinateur de bord. Il est recalculé jusqu’au départ, car les lieux bougent.
+3. **Partir** : au poste de pilotage, tenir la touche 1,5 s. La relâcher annule.
+
+En vol, changer de cap reste possible : charger un autre trajet, puis tenir la touche 4 s. Le propergol déjà brûlé est perdu.
+
 **Réglages.** Le joueur fixe l’accélération maximale de départ, celle du freinage et la durée balistique. Il peut aussi fixer la durée du vol : l’ordinateur en déduit la poussée. Chaque réglage recalcule aussitôt le point de rencontre, car une cible mobile n’est plus au même endroit si le vol dure plus longtemps.
 
 **Mode automatique.** Le joueur choisit un objectif, et l’ordinateur règle la poussée et la durée balistique à sa place. Il peut ensuite les modifier à la main.
@@ -145,6 +157,20 @@ Au début, le joueur connaît les stations et quelques astéroïdes. Les autres 
 
 ## Sondes et expertise
 
+Demande de Cédric du 02/01/2027, à faire : la fiche d’un astéroïde, d’une planète ou d’une lune évolue avec ce que l’on en sait.
+
+| Source | Ce que montre la fiche |
+| --- | --- |
+| Rien | Position approchée, le reste inconnu |
+| Catalogue | Taille et composition probables, avec une large fourchette, par exemple « fer 40 à 80 % » |
+| Télescope, spectromètre | Composition de la surface, fourchette plus étroite |
+| Passage ou orbite | Masse et gravité mesurées |
+| Sonde posée, forage | Composition précise, secteur par secteur |
+
+- La fiche indique la source et la date de chaque valeur.
+- La vraie composition existe dès le départ dans la simulation. L’écran ne montre jamais plus que ce que le joueur sait.
+- Une fourchette peut se tromper : partir sur une simple estimation est un pari.
+
 Avant l’expertise, la composition d’un astéroïde est inconnue. Une sonde donne une estimation par secteur, avec une incertitude.
 
 | Sonde | Ce qu’elle apporte | Limite |
@@ -197,6 +223,26 @@ Règles proposées, à confirmer :
 - Le raffinage prend du temps et de l’énergie et laisse des rejets : la masse sortie, rejets compris, égale la masse entrée.
 - Le risque de vol dépend de la valeur laissée, de la durée et des gardes. Il est tiré d’une graine : rejouée, une partie donne les mêmes vols. Le joueur voit le niveau de risque avant de partir.
 - Robots, drones, gardes et raffineurs s’achètent à quai et sont décrits dans `content/`.
+
+## Garage et soutes modulables
+
+Demande de Cédric du 02/01/2027, à faire.
+
+**Garage.** Une vue intérieure montre les robots dans leurs baies, avec leur état : batterie, usure, pièces, panne. Le joueur y choisit un robot, l’entretient ou l’envoie. Les baies vides se voient aussi.
+
+**Soutes.** Le vaisseau a plusieurs soutes dès le début, chacune avec son type et sa capacité. La soute unique actuelle disparaît.
+
+| Type | Pour | Particularité |
+| --- | --- | --- |
+| Vrac | Minerai brut | Robuste et léger |
+| Froide | Glace | Consomme de l’énergie ; sans froid, la glace se perd peu à peu |
+| Conteneurs | Marchandises, pièces, matière raffinée | Protège une cargaison chère |
+| Citerne | Propergol, liquides et gaz | Étanche, sous pression |
+
+- Une matière n’entre que dans un type de soute qui l’accepte. Chaque matériau déclare les types admis, dans les contenus.
+- Un module de soute s’achète, se vend et s’échange à quai. Il a une masse, un prix et une place.
+- Choisir ses soutes, c’est choisir son voyage : tout en vrac pour le fer, ou un mélange pour saisir une occasion.
+- L’écran montre le remplissage de chaque soute, et la vue extérieure montre les vrais modules.
 
 ## Salle des marchés
 
@@ -283,15 +329,16 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 6. **Flotte** : acheter d’autres robots. Livré.
 7. **Arrivages** : des lots tirés au hasard au quai. Livré.
 8. **Approche** : hauteur choisie, relief et détection d’obstacle.
-9. **Salle des marchés** : cours local selon le stock, vente et achat au choix.
-10. **Système solaire** : planètes à leur vraie place, Cérès, autres stations avec leurs cours reçus en retard, puis lunes et champs d’astéroïdes.
-11. **Raffinage** : un robot raffineur et la vente de matière raffinée.
-12. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
-13. **Expertise** : une première sonde et des teneurs incertaines.
-14. **Détection** : des corps à découvrir autour du vaisseau.
-15. **Vol et gardes** : des sites à protéger.
-16. **Améliorations** : couchettes, moteur, instruments et autres équipements.
-17. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
+9. **Garage et soutes** : robots visibles dans leurs baies, plusieurs soutes selon la matière.
+10. **Salle des marchés** : cours local selon le stock, vente et achat au choix.
+11. **Système solaire** : planètes à leur vraie place, Cérès, autres stations avec leurs cours reçus en retard, puis lunes et champs d’astéroïdes.
+12. **Raffinage** : un robot raffineur et la vente de matière raffinée.
+13. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
+14. **Expertise** : une première sonde et des teneurs incertaines.
+15. **Détection** : des corps à découvrir autour du vaisseau.
+16. **Vol et gardes** : des sites à protéger.
+17. **Améliorations** : couchettes, moteur, instruments et autres équipements.
+18. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
 
 ## Essais attendus
 
