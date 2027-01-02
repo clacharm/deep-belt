@@ -281,6 +281,29 @@ Demande de Cédric du 02/01/2027, à faire. À quai, le joueur ouvre le guichet 
 
 Un prêt sert à acheter plus tôt un robot ou une soute. Il doit pouvoir rapporter plus qu’il ne coûte, sans être toujours le bon choix.
 
+## Création de valeur et monnaie
+
+Demande de Cédric du 02/01/2027, à faire. Extraire une matière et la vendre crée de la valeur : il reste moins de matière dans l’astéroïde, et la quantité d’argent en circulation peut monter.
+
+**La matière se conserve.** Ce qui sort d’un gisement se retrouve dans une soute, un stock, un produit ou une consommation. Un gisement vidé le reste.
+
+**La monnaie n’est pas fixe.** Aujourd’hui, le quai paie sans limite, sans que l’on sache d’où vient l’argent. À la place, chaque station a une caisse, et l’argent n’apparaît ou ne disparaît que par des règles connues :
+
+| Événement | Quantité d’argent |
+| --- | --- |
+| Achat, vente, salaire, loyer | Inchangée : elle change de main |
+| Matière nouvelle livrée à une station | Monte d’une part de sa valeur, versée à la caisse de la station |
+| Prêt accordé par la banque | Monte |
+| Prêt remboursé | Baisse |
+
+- Transformer ajoute aussi de la valeur : une tonne raffinée vaut plus que le minerai qu’elle a demandé.
+- La caisse d’une station limite ses achats. Une petite station ne peut pas tout acheter, même avec de la place.
+- Si l’argent augmente plus vite que les biens, les prix montent. Si une matière arrive en masse, son cours baisse. Inonder le marché rapporte donc de moins en moins.
+- Un écran de la banque montre la matière extraite, l’argent en circulation et l’évolution des prix.
+- **Contrôle** : à toute date, l’argent total égale l’argent du départ, plus celui qui a été créé, moins celui qui a été détruit. Un test le vérifie, comme pour la matière.
+
+La part créée à la livraison est un réglage du scénario. Zéro donne une économie où l’argent ne fait que circuler, hors prêts.
+
 ## Système solaire, champs d’astéroïdes et lunes
 
 Demandes de Cédric du 02/01/2027, à faire.
@@ -346,7 +369,7 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 8. **Approche** : hauteur choisie, relief et détection d’obstacle.
 9. **Garage et soutes** : robots visibles dans leurs baies, plusieurs soutes selon la matière.
 10. **Salle des marchés** : cours local selon le stock, vente et achat au choix.
-11. **Banque** : prêts, intérêts, remboursement et garantie.
+11. **Banque et monnaie** : prêts, intérêts et garantie ; caisse des stations et argent créé par la matière livrée.
 12. **Système solaire** : planètes à leur vraie place, Cérès, autres stations avec leurs cours reçus en retard, puis lunes et champs d’astéroïdes.
 13. **Raffinage** : un robot raffineur et la vente de matière raffinée.
 14. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
