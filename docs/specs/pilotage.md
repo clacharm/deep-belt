@@ -266,6 +266,21 @@ Demande de Cédric du 02/01/2027, à faire. À quai, le joueur ouvre une salle d
 
 La règle du prix appartient à la simulation, identique dans la fenêtre et dans le terminal. Elle remplacera le prix fixe de [la mission](mission.md), dont l’équilibre sera à revoir.
 
+## Banque
+
+Demande de Cédric du 02/01/2027, à faire. À quai, le joueur ouvre le guichet de la banque et y emprunte de l’argent.
+
+- **Emprunter** : choisir une somme et une durée. L’écran montre le taux, chaque échéance et le total à rendre, avant de confirmer.
+- **Rembourser** : aux dates prévues, ou en avance pour payer moins d’intérêts.
+- **Plafond et taux** : ils dépendent de ce que possède le joueur (vaisseau, robots, cargaison), de ses dettes et de ses paiements passés. Un bon payeur emprunte plus, et moins cher.
+- **Garantie** : un prêt s’appuie sur un bien, par exemple un robot ou le vaisseau.
+- **Retard** : d’abord une pénalité et un taux plus élevé, puis la saisie de la garantie. Un premier retard ne fait pas perdre la partie.
+- La dette de départ, 12 000 crédits, devient un prêt comme les autres. Un retard sur ce prêt fait aujourd’hui perdre la mission : la règle est à revoir.
+- **Le but de la mission compte l’argent emprunté en moins.** Sinon, il suffirait d’un prêt pour gagner.
+- Les intérêts se calculent en crédits entiers, à des dates fixes : le même choix donne le même résultat à toute vitesse du temps.
+
+Un prêt sert à acheter plus tôt un robot ou une soute. Il doit pouvoir rapporter plus qu’il ne coûte, sans être toujours le bon choix.
+
 ## Système solaire, champs d’astéroïdes et lunes
 
 Demandes de Cédric du 02/01/2027, à faire.
@@ -331,14 +346,15 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 8. **Approche** : hauteur choisie, relief et détection d’obstacle.
 9. **Garage et soutes** : robots visibles dans leurs baies, plusieurs soutes selon la matière.
 10. **Salle des marchés** : cours local selon le stock, vente et achat au choix.
-11. **Système solaire** : planètes à leur vraie place, Cérès, autres stations avec leurs cours reçus en retard, puis lunes et champs d’astéroïdes.
-12. **Raffinage** : un robot raffineur et la vente de matière raffinée.
-13. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
-14. **Expertise** : une première sonde et des teneurs incertaines.
-15. **Détection** : des corps à découvrir autour du vaisseau.
-16. **Vol et gardes** : des sites à protéger.
-17. **Améliorations** : couchettes, moteur, instruments et autres équipements.
-18. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
+11. **Banque** : prêts, intérêts, remboursement et garantie.
+12. **Système solaire** : planètes à leur vraie place, Cérès, autres stations avec leurs cours reçus en retard, puis lunes et champs d’astéroïdes.
+13. **Raffinage** : un robot raffineur et la vente de matière raffinée.
+14. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
+15. **Expertise** : une première sonde et des teneurs incertaines.
+16. **Détection** : des corps à découvrir autour du vaisseau.
+17. **Vol et gardes** : des sites à protéger.
+18. **Améliorations** : couchettes, moteur, instruments et autres équipements.
+19. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
 
 ## Essais attendus
 
