@@ -259,7 +259,7 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 4. **Extraction** : un premier robot minier, avec les machines du moteur.
 5. **Vente** : vendre la cargaison au retour. La boucle est alors jouable du début à la fin.
 6. **Flotte** : acheter d’autres robots. Livré.
-7. **Arrivages** : des lots tirés au hasard au quai.
+7. **Arrivages** : des lots tirés au hasard au quai. Livré.
 8. **Approche** : hauteur choisie, relief et détection d’obstacle.
 9. **Système solaire** : planètes à leur vraie place, Cérès, autres stations, puis lunes et champs d’astéroïdes.
 10. **Raffinage** : un robot raffineur et la vente de matière raffinée.
