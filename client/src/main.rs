@@ -414,13 +414,13 @@ impl Session {
         }
     }
 
-    /// Paie la révision du moteur, puis l'échéance de la dette.
+    /// Paie l'échéance de la dette, qui peut faire perdre la mission, puis la révision du moteur.
     fn settle(&mut self) {
         let account = self.game.account();
-        let (result, key) = if !account.is_overhauled() {
-            (self.game.overhaul(), "client.overhauled")
-        } else if account.payment() == Payment::Due {
+        let (result, key) = if account.payment() == Payment::Due {
             (self.game.pay(), "client.paid")
+        } else if !account.is_overhauled() {
+            (self.game.overhaul(), "client.overhauled")
         } else {
             (Ok(()), "client.nothing_due")
         };

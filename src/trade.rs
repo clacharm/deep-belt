@@ -156,6 +156,11 @@ impl Account {
         self.check_goal();
     }
 
+    /// Rend une somme prise pour un achat que le moteur a refusé.
+    pub(crate) fn refund(&mut self, amount: u64) {
+        self.credits = self.credits.saturating_add(amount);
+    }
+
     pub(crate) fn overhaul(&mut self) -> bool {
         self.overhauled = self.overhauled || self.spend(self.terms.overhaul);
         self.check_goal();
