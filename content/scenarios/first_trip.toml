@@ -43,3 +43,16 @@ material = "space:spare_parts"
 capacity_kg = 2_000
 initial_kg = 2_000
 credits_t = 2_000
+
+# Robots à vendre au quai, un par entrée, livrés chargés avec leurs pièces de rechange.
+[[robots]]
+model = "space:worn_robot"
+credits = 900
+
+[[robots]]
+model = "space:worn_robot"
+credits = 900
+
+[[robots]]
+model = "space:yard_robot"
+credits = 2_600

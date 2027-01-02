@@ -29,8 +29,8 @@ use deep_belt::{
     content::{Content, Sources},
     equipment::STANDARD_GRAVITY,
     flight::FlightError,
-    game::{Fact, Game, seconds},
-    robot::Task,
+    game::{Fact, Game, Offer, seconds},
+    robot::{Robot, Task},
     system::{BodyKind, norm},
     texts,
     trade::{Outcome, Payment},
@@ -87,6 +87,10 @@ struct Session {
     ore: usize,
     /// Dernière issue annoncée.
     outcome: Outcome,
+    /// Robot qui reçoit les ordres, ou tous.
+    chosen: Option<usize>,
+    /// Robot à vendre affiché. Ce nombre augmente sans limite, comme `ore`.
+    offer: usize,
 }
 
 impl Session {
@@ -232,60 +236,148 @@ impl Session {
         deposits.get(index).map(|(key, left)| ((*key).to_owned(), *left))
     }
 
-    /// Envoie le robot au travail, ou le rappelle.
-    fn toggle_robot(&mut self) {
-        let (result, text) = if self.game.robot().site().is_some() {
-            (self.game.recall(), self.say("client.recalled", &[]))
+    /// Robots qui reçoivent les ordres du joueur.
+    fn chosen(&self) -> std::ops::Range<usize> {
+        self.chosen
+            .map_or(0..self.game.robots().len(), |robot| robot..robot + 1)
+    }
+
+    fn choose(&mut self, robot: Option<usize>) {
+        if robot.is_some_and(|robot| robot >= self.game.robots().len()) {
+            return self.refuse(&FlightError::UnknownRobot);
+        }
+        self.chosen = robot;
+        let text = match robot {
+            Some(robot) => self.say("client.chosen", &[("robot", &(robot + 1))]),
+            None => self.say("client.chosen_all", &[]),
+        };
+        self.announce(text);
+    }
+
+    /// Donne un ordre aux robots choisis. Le premier refus n'est montré que si aucun robot n'accepte.
+    fn command(
+        &mut self,
+        text: String,
+        mut order: impl FnMut(&mut Game<'static>, usize) -> Result<(), FlightError>,
+    ) {
+        let results: Vec<_> = self.chosen().map(|robot| order(&mut self.game, robot)).collect();
+        if results.iter().any(Result::is_ok) {
+            self.announce(text);
+        } else if let Some(Err(error)) = results.first() {
+            self.refuse(error);
+        }
+    }
+
+    /// Envoie les robots choisis au travail, ou les rappelle s'il y en a un en mission.
+    fn toggle_robots(&mut self) {
+        let robots = &self.game.robots()[self.chosen()];
+        if robots.iter().any(|robot| robot.site().is_some()) {
+            let text = self.say("client.recalled", &[]);
+            self.command(text, |game, robot| game.recall(robot));
         } else {
             let ore = self.ore().map(|(key, _)| key).unwrap_or_default();
             let name = self.say(&ore, &[]);
-            (
-                self.game.mine(&ore),
-                self.say("client.sent", &[("material", &name)]),
-            )
+            let text = self.say("client.sent", &[("material", &name)]);
+            self.command(text, |game, robot| game.mine(robot, &ore));
+        }
+    }
+
+    /// Entretient les robots choisis. Pour tous, répare d'abord ceux en panne, s'il y en a.
+    fn service_robots(&mut self) {
+        let text = self.say("client.service", &[]);
+        let robots = self.game.robots();
+        let broken: Vec<bool> = robots
+            .iter()
+            .map(|robot| robot.is_broken(self.game.engine()))
+            .collect();
+        let urgent = self.chosen.is_none() && broken.contains(&true);
+        self.command(text, |game, robot| {
+            if urgent && !broken[robot] {
+                return Err(FlightError::UnknownRobot);
+            }
+            let now = game.now();
+            game.service_robot(robot, now)
+        });
+    }
+
+    /// Robot à vendre affiché, et son rang.
+    fn offer(&self) -> Option<(usize, &Offer<'static>)> {
+        let offers = self.game.offers();
+        let index = self.offer.checked_rem(offers.len())?;
+        Some((index, &offers[index]))
+    }
+
+    /// Achète le robot à vendre affiché.
+    fn buy_robot(&mut self) {
+        let Some((index, offer)) = self.offer() else {
+            let text = self.say("client.no_offer", &[]);
+            return self.announce(text);
         };
-        match result {
-            Ok(()) => self.announce(text),
+        let name = self.say(&offer.robot.model.key, &[]);
+        match self.game.buy_robot(index) {
+            Ok(credits) => {
+                let text = self.say("client.hired", &[("robot", &name), ("credits", &credits)]);
+                self.announce(text);
+            }
             Err(error) => self.refuse(&error),
         }
     }
 
-    /// Lignes du tableau de bord sur la soute et le robot.
-    fn robot_lines(&self) -> Vec<String> {
-        let (game, robot) = (&self.game, self.game.robot());
-        let loaded = game.hold().loaded_kg(game.stores());
-        let full = game.hold().capacity_kg(game.stores());
+    /// Occupation d'un robot, en toutes lettres.
+    fn task_text(&self, robot: &Robot<'_>) -> String {
+        let game = &self.game;
         let left = |until| view::clock(seconds(until) - seconds(game.now()));
-        let task = match robot.task(game.engine()) {
-            Task::Broken => self.say("robot.broken", &[]),
+        match robot.task(game.engine()) {
+            Task::Broken => self.say("client.robot_broken", &[]),
             Task::Idle => self.say("client.robot_idle", &[]),
-            Task::Mining => {
-                let material = robot.site().map_or("", |site| &site.material);
-                // Rappelé, le robot finit son trajet sans autre mission.
-                if material.is_empty() {
-                    self.say("client.robot_returning", &[])
-                } else {
-                    let name = self.say(material, &[]);
+            Task::Mining => match game.site_of(robot) {
+                Some(site) => {
+                    let name = self.say(&site.material, &[]);
                     self.say("client.robot_mining", &[("material", &name)])
                 }
-            }
+                // Rappelé, le robot finit son trajet sans autre mission.
+                None => self.say("client.robot_returning", &[]),
+            },
             Task::Charging(until) => self.say("client.robot_charging", &[("time", &left(until))]),
             Task::Servicing(until) => self.say("client.robot_servicing", &[("time", &left(until))]),
-        };
-        let mut lines = vec![
-            self.say("client.hold", &[("loaded", &loaded), ("full", &full)]),
-            self.say(
+        }
+    }
+
+    /// Lignes du tableau de bord sur la soute, les robots et ceux à vendre.
+    fn robot_lines(&self) -> Vec<String> {
+        let game = &self.game;
+        let loaded = game.hold().loaded_kg(game.stores());
+        let full = game.hold().capacity_kg(game.stores());
+        let mut lines = vec![self.say("client.hold", &[("loaded", &loaded), ("full", &full)])];
+        for (index, robot) in game.robots().iter().enumerate() {
+            let line = self.say(
                 "client.robot",
                 &[
-                    ("task", &task),
+                    ("robot", &(index + 1)),
+                    ("task", &self.task_text(robot)),
                     ("charge", &robot.charge(game.engine())),
                     ("battery", &robot.full_charge()),
                     ("wear", &robot.wear(game.engine())),
                     ("limit", &robot.model.trips_before_failure),
                     ("parts", &robot.parts_kg(game.stores())),
                 ],
-            ),
-        ];
+            );
+            let mark = if self.chosen == Some(index) { "> " } else { "" };
+            lines.push(format!("{mark}{line}"));
+        }
+        if game.is_docked()
+            && let Some((_, offer)) = self.offer()
+        {
+            let name = self.say(&offer.robot.model.key, &[]);
+            let arguments: [(&str, &dyn std::fmt::Display); 5] = [
+                ("robot", &name),
+                ("credits", &offer.credits),
+                ("load", &(offer.robot.model.load.milligrams() / 1_000_000)),
+                ("count", &game.robots().len()),
+                ("bays", &game.robot_bays()),
+            ];
+            lines.push(self.say("client.offer", &arguments));
+        }
         if let Some((ore, left)) = self.ore() {
             let name = self.say(&ore, &[]);
             lines.push(self.say("client.ore", &[("material", &name), ("left", &left)]));
@@ -293,15 +385,19 @@ impl Session {
         lines
     }
 
-    /// Place du robot par rapport au vaisseau, dans la scène, quand il est dehors.
-    fn robot_place(&self) -> Option<Vec3> {
-        let (since, until) = self.game.robot().trip(self.game.engine())?;
+    /// Place d'un robot par rapport au vaisseau, dans la scène, quand il est dehors.
+    fn robot_place(&self, index: usize, robot: &Robot<'_>) -> Option<Vec3> {
+        let (since, until) = robot.trip(self.game.engine())?;
         let (body, ship) = self.game.ship_state().ok()?;
         let part = (seconds(self.game.now()) - seconds(since)) / (seconds(until) - seconds(since));
         // Un quart du temps pour aller, autant pour revenir, le reste au sol.
         let away = (part.min(1.0 - part) * 4.0).clamp(0.0, 1.0);
         let ground = 1.0 - body.radius_m as f64 / norm(ship.position);
-        Some((-to_scene(ship.position) * ground * away).as_vec3())
+        let path = (-to_scene(ship.position) * ground * away).as_vec3();
+        // Partis ensemble, les robots se confondraient : chacun s'écarte d'un côté.
+        let side = path.cross(Vec3::Y).normalize_or_zero();
+        let rank = index.div_ceil(2) as f32 * if index.is_multiple_of(2) { 1.0 } else { -1.0 };
+        Some(path + side * rank * 60.0 * away as f32)
     }
 
     /// Vend la cargaison que le quai peut prendre.
@@ -318,13 +414,13 @@ impl Session {
         }
     }
 
-    /// Paie la révision du moteur, puis l'échéance de la dette.
+    /// Paie l'échéance de la dette, qui peut faire perdre la mission, puis la révision du moteur.
     fn settle(&mut self) {
         let account = self.game.account();
-        let (result, key) = if !account.is_overhauled() {
-            (self.game.overhaul(), "client.overhauled")
-        } else if account.payment() == Payment::Due {
+        let (result, key) = if account.payment() == Payment::Due {
             (self.game.pay(), "client.paid")
+        } else if !account.is_overhauled() {
+            (self.game.overhaul(), "client.overhauled")
         } else {
             (Ok(()), "client.nothing_due")
         };
@@ -477,7 +573,7 @@ fn main() -> ExitCode {
         .add_systems(Startup, build)
         .add_systems(
             Update,
-            (orders, advance, arrange, aim, draw_chart, draw_robot, read_out).chain(),
+            (orders, advance, arrange, aim, draw_chart, draw_robots, read_out).chain(),
         );
     match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
@@ -526,6 +622,8 @@ fn session(arguments: &Arguments) -> Result<Session, String> {
         computer: Computer::new(),
         ore: 0,
         outcome: Outcome::Running,
+        chosen: None,
+        offer: 0,
     };
     if session.game.location() == Some(session.target_key()) {
         session.next_target(true);
@@ -689,7 +787,7 @@ fn orders(
     }
     if session.view != View::Computer {
         if letter("m", "M") {
-            session.toggle_robot();
+            session.toggle_robots();
         }
         if letter("t", "T") {
             session.sell();
@@ -701,13 +799,17 @@ fn orders(
             session.ore += 1;
         }
         if letter("e", "E") {
-            let now = session.game.now();
-            match session.game.service_robot(now) {
-                Ok(()) => {
-                    let text = session.say("client.service", &[]);
-                    session.announce(text);
-                }
-                Err(error) => session.refuse(&error),
+            session.service_robots();
+        }
+        if letter("b", "B") {
+            session.buy_robot();
+        }
+        if letter("n", "N") {
+            session.offer += 1;
+        }
+        for digit in 0..=9 {
+            if keys.just_pressed(Key::Character(digit.to_string().into())) {
+                session.choose(usize::checked_sub(digit, 1));
             }
         }
     }
@@ -766,7 +868,10 @@ fn advance(mut session: ResMut<Session>, time: Res<Time>) {
                         }
                         session.say("client.arrived", &[("place", &name)])
                     }
-                    Fact::Robot(news) => session.say(news.key(), &[]),
+                    Fact::Robot(robot, news) => {
+                        let news = session.say(news.key(), &[]);
+                        session.say("client.robot_news", &[("robot", &(robot + 1)), ("news", &news)])
+                    }
                     Fact::Paid => session.say("client.paid", &[]),
                     Fact::Missed => session.say("client.missed", &[]),
                     Fact::Orbiting(_) => session.say("client.forced_orbit", &[]),
@@ -931,19 +1036,21 @@ fn draw_chart(session: Res<Session>, mut gizmos: Gizmos) {
     gizmos.sphere(chart.ship, 1.0, Color::srgb(1.0, 0.8, 0.35));
 }
 
-/// Dessine les feux du robot. À cette distance, il est trop petit pour que sa forme se voie.
-fn draw_robot(session: Res<Session>, mut gizmos: Gizmos) {
+/// Dessine les feux des robots. À cette distance, ils sont trop petits pour que leur forme se voie.
+fn draw_robots(session: Res<Session>, mut gizmos: Gizmos) {
     if session.view == View::Computer {
         return;
     }
-    let Some(place) = session.robot_place() else {
-        return;
-    };
     let bright = Color::linear_rgb(6.0, 3.5, 0.6);
-    for radius in [2.0, 4.0, 6.0] {
-        gizmos.sphere(place, radius, bright);
+    for (index, robot) in session.game.robots().iter().enumerate() {
+        let Some(place) = session.robot_place(index, robot) else {
+            continue;
+        };
+        for radius in [2.0, 4.0, 6.0] {
+            gizmos.sphere(place, radius, bright);
+        }
+        gizmos.line(Vec3::ZERO, place, Color::srgba(0.9, 0.6, 0.2, 0.25));
     }
-    gizmos.line(Vec3::ZERO, place, Color::srgba(0.9, 0.6, 0.2, 0.25));
 }
 
 /// Textes : tableau de bord, noms des lieux, aide et message.
@@ -1054,7 +1161,12 @@ fn read_out(
         lines.push(session.say("client.target", &[("place", &name)]));
     }
     panel.set_if_neq(Text(lines.join("\n")));
-    help.set_if_neq(Text(session.say("client.help", &[])));
+    let help_key = if game.is_docked() {
+        "client.help_dock"
+    } else {
+        "client.help"
+    };
+    help.set_if_neq(Text(session.say(help_key, &[])));
     message.set_if_neq(Text(session.shown_message()));
 }
 

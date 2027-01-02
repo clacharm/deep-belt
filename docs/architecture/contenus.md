@@ -72,6 +72,7 @@ Tous les champs sont obligatoires et un champ inconnu est refusé.
 | `content/robots/` | trips_before_failure | Trajets entre deux entretiens. Au-delà, le robot est en panne |
 | `content/robots/` | service_minutes, service_parts_kg | Durée de l’entretien, et pièces de rechange usées |
 | `content/robots/` | repair_minutes, repair_parts_kg | De même pour la réparation après une panne |
+| `content/ships/` | robot, robot_bays | Robot fourni avec le vaisseau, et robots que la baie peut porter, celui-ci compris (de 1 à 9) |
 | `content/robots/` | parts_kg | Pièces de rechange à bord quand la réserve est pleine, comme au départ |
 
 Le propergol est le matériau `space:propellant`, compté au kilogramme. Les pièces de rechange sont le matériau `space:spare_parts`. Ces deux identifiants sont réservés par le jeu.
@@ -126,6 +127,10 @@ payment_hour = 96
 overhaul = 800
 goal = 3_500
 
+[[robots]]
+model = "space:worn_robot"
+credits = 900
+
 [[dock]]
 material = "space:iron_ore"
 capacity_kg = 40_000
@@ -142,6 +147,7 @@ credits_t = 120
 | hour_credits | Coût d’une heure de vol, strictement positif, pour comparer les vols. Il n’est pas prélevé |
 | money | `credits` et `debt` au départ. `payment` : première échéance, au plus `debt`, prélevée à l’heure `payment_hour` (de 1 à 1 000 000). `overhaul` : prix de la révision. `goal` : argent à posséder, révision et échéance payées. `overhaul` et `goal` strictement positifs |
 | cargo | Cargaison de départ, liste vide admise. Chaque matériau une fois, masse strictement positive. Le total tient dans la soute |
+| robots | Robots à vendre au quai, liste vide admise. `model` : un robot existant. `credits` : prix strictement positif. Chacun est livré chargé, avec ses pièces |
 | dock | Stocks du quai. Chaque matériau une fois, `capacity_kg` strictement positif, `initial_kg` entre zéro et `capacity_kg`. `credits_t` : prix d’une tonne, strictement positif, à l’achat comme à la vente |
 
 Les masses sont des kilogrammes entiers, multiples de l’unité de stock du matériau. Les références se contrôlent une fois les matériaux et les vaisseaux valides. La date initiale s’ajoutera avec le module qui l’utilise.
