@@ -5,7 +5,7 @@ categorie: application de bureau
 etat: en développement
 niveau: 3
 version: 0.1.0
-prochaine_etape: vendre la cargaison au retour, pour que la boucle soit jouable du début à la fin.
+prochaine_etape: choisir la hauteur d’approche d’un astéroïde, avec relief et détection d’obstacle.
 verifie_le: 2027-01-02
 ---
 
@@ -13,13 +13,13 @@ verifie_le: 2027-01-02
 
 ## À quoi il sert
 
-Quitter une station, extraire du minerai, rentrer et payer la révision du vaisseau. On peut piloter le vaisseau ; l’extraction et le commerce restent à faire.
+Quitter une station, extraire du minerai, rentrer et payer la révision du vaisseau. La boucle se joue du départ au paiement.
 
 ## Où il en est
 
-**Fait** : calcul de vol en ligne de commande, essai du calendrier de vol avec le moteur Simwright, premier catalogue de matériaux, soute dont la capacité se modifie sans recompiler, premier scénario en fichier, vol piloté vers un astéroïde en mouvement, en trois phases et avec le propergol compté, plans automatiques (durée, propergol, coût, confort), pilote automatique près d’un lieu (tenir la position, orbiter, changer de distance), premier robot minier avec batterie, usure et entretien, fenêtre 3D avec vue extérieure, cabine et calculateur de vol, spécifications, textes en français et en anglais.
+**Fait** : calcul de vol en ligne de commande, essai du calendrier de vol avec le moteur Simwright, premier catalogue de matériaux, soute dont la capacité se modifie sans recompiler, premier scénario en fichier, vol piloté vers un astéroïde en mouvement, en trois phases et avec le propergol compté, plans automatiques (durée, propergol, coût, confort), pilote automatique près d’un lieu (tenir la position, orbiter, changer de distance), robots miniers avec batterie, usure et entretien, achat de plusieurs robots, vente de la cargaison, révision et échéance à payer, arrivages au hasard au quai, six astéroïdes à visiter, robots visibles et vue rapprochée, fenêtre 3D avec vue extérieure, cabine et calculateur de vol, spécifications, textes en français et en anglais.
 
-**Reste à faire** : la première mission jouable, décrite dans [la mission](specs/mission.md).
+**Reste à faire** : les étapes suivantes de [la liste des demandes](specs/pilotage.md) : approche, système solaire réel, raffinage, sites autonomes. Le clavier et la souris n’ont pas encore été essayés dans la vraie fenêtre.
 
 ## Technique
 

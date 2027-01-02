@@ -58,6 +58,18 @@ Un écran de la fenêtre, avec l’aspect d’un ordinateur de bord, sert à pr�
 - la trajectoire, avec une couleur par phase : accélération, balistique, freinage ;
 - le vaisseau et la cible à une même date, que le joueur déplace le long du vol.
 
+**Carte et liste des lieux.** Demande de Cédric du 02/01/2027, livrée. Les orbites sont dessinées dans toutes les vues. À droite, les lieux sont classés par distance ou par durée du vol le plus rapide. Ceux que le propergol ne permet pas d’atteindre sont à la fin. La carte se centre sur le trajet, le vaisseau ou le lieu choisi.
+
+**Fiche d’un lieu.** Demande de Cédric du 02/01/2027. Première version livrée : taille, masse, gravité au sol et part en % de chaque matériau à extraire, d’après le catalogue. À faire : des valeurs qui dépendent de ce que le joueur sait, voir [les sondes](#sondes-et-expertise).
+
+**Simuler, charger, partir.** Demande de Cédric du 02/01/2027, livrée.
+
+1. **Simuler** : le vol défile sur la carte, avec la vitesse et le propergol à chaque moment. Rien n’est engagé.
+2. **Charger** : le trajet va dans l’ordinateur de bord. Il est recalculé jusqu’au départ, car les lieux bougent.
+3. **Partir** : au poste de pilotage, tenir la touche 1,5 s. La relâcher annule.
+
+En vol, changer de cap reste possible : charger un autre trajet, puis tenir la touche 4 s. Le propergol déjà brûlé est perdu.
+
 **Réglages.** Le joueur fixe l’accélération maximale de départ, celle du freinage et la durée balistique. Il peut aussi fixer la durée du vol : l’ordinateur en déduit la poussée. Chaque réglage recalcule aussitôt le point de rencontre, car une cible mobile n’est plus au même endroit si le vol dure plus longtemps.
 
 **Mode automatique.** Le joueur choisit un objectif, et l’ordinateur règle la poussée et la durée balistique à sa place. Il peut ensuite les modifier à la main.
@@ -145,6 +157,20 @@ Au début, le joueur connaît les stations et quelques astéroïdes. Les autres 
 
 ## Sondes et expertise
 
+Demande de Cédric du 02/01/2027, à faire : la fiche d’un astéroïde, d’une planète ou d’une lune évolue avec ce que l’on en sait.
+
+| Source | Ce que montre la fiche |
+| --- | --- |
+| Rien | Position approchée, le reste inconnu |
+| Catalogue | Taille et composition probables, avec une large fourchette, par exemple « fer 40 à 80 % » |
+| Télescope, spectromètre | Composition de la surface, fourchette plus étroite |
+| Passage ou orbite | Masse et gravité mesurées |
+| Sonde posée, forage | Composition précise, secteur par secteur |
+
+- La fiche indique la source et la date de chaque valeur.
+- La vraie composition existe dès le départ dans la simulation. L’écran ne montre jamais plus que ce que le joueur sait.
+- Une fourchette peut se tromper : partir sur une simple estimation est un pari.
+
 Avant l’expertise, la composition d’un astéroïde est inconnue. Une sonde donne une estimation par secteur, avec une incertitude.
 
 | Sonde | Ce qu’elle apporte | Limite |
@@ -197,6 +223,96 @@ Règles proposées, à confirmer :
 - Le raffinage prend du temps et de l’énergie et laisse des rejets : la masse sortie, rejets compris, égale la masse entrée.
 - Le risque de vol dépend de la valeur laissée, de la durée et des gardes. Il est tiré d’une graine : rejouée, une partie donne les mêmes vols. Le joueur voit le niveau de risque avant de partir.
 - Robots, drones, gardes et raffineurs s’achètent à quai et sont décrits dans `content/`.
+
+## Garage et soutes modulables
+
+Demande de Cédric du 02/01/2027, à faire.
+
+**Garage.** Une vue intérieure montre les robots dans leurs baies, avec leur état : batterie, usure, pièces, panne. Le joueur y choisit un robot, l’entretient ou l’envoie. Les baies vides se voient aussi.
+
+**Soutes.** Le vaisseau a plusieurs soutes dès le début, chacune avec son type et sa capacité. La soute unique actuelle disparaît.
+
+| Type | Pour | Particularité |
+| --- | --- | --- |
+| Vrac | Minerai brut | Robuste et léger |
+| Froide | Glace | Consomme de l’énergie ; sans froid, la glace se perd peu à peu |
+| Conteneurs | Marchandises, pièces, matière raffinée | Protège une cargaison chère |
+| Citerne | Propergol, liquides et gaz | Étanche, sous pression |
+
+- Une matière n’entre que dans un type de soute qui l’accepte. Chaque matériau déclare les types admis, dans les contenus.
+- Un module de soute s’achète, se vend et s’échange à quai. Il a une masse, un prix et une place.
+- Choisir ses soutes, c’est choisir son voyage : tout en vrac pour le fer, ou un mélange pour saisir une occasion.
+- L’écran montre le remplissage de chaque soute, et la vue extérieure montre les vrais modules.
+
+## Salle des marchés
+
+Demande de Cédric du 02/01/2027, à faire. À quai, le joueur ouvre une salle des marchés et y vend son minerai, ou tout ce qui se vend.
+
+**Cours local**
+
+- Un tableau montre chaque matériau : prix d’achat, prix de vente, stock du quai, place libre, quantité en soute et tendance.
+- Le joueur choisit un matériau et une quantité, voit le total, puis confirme. Aujourd’hui, `T` vend tout d’un coup au prix fixe.
+- Le cours dépend du stock du quai : il monte quand le matériau manque et baisse quand le quai se remplit. La consommation de la station et les arrivages au hasard le font donc bouger.
+- Une grosse vente fait baisser le cours pendant la vente. Le total affiché en tient compte.
+- La station achète un peu moins cher qu’elle ne vend : acheter et revendre sur place ne rapporte rien.
+- Une courbe montre l’évolution du cours.
+
+**Cours des autres stations**
+
+- Un cours voyage à la vitesse de la lumière. L’écran montre le dernier cours **reçu** et son âge, par exemple « Callisto, il y a 42 min ».
+- Entre Sillage et ses voisins, à 100 000 km, le retard est d’un tiers de seconde : il ne se remarque pas. Entre Sillage et Jupiter, il va d’environ 20 à 65 minutes selon la position des deux.
+- Le vrai risque vient surtout du voyage : le cours peut changer avant l’arrivée, et un concurrent peut remplir le quai. C’est [l’offre périmée](monde.md).
+- L’écran ne donne jamais le cours actuel d’une station lointaine. Il indique toujours l’âge de l’information.
+
+La règle du prix appartient à la simulation, identique dans la fenêtre et dans le terminal. Elle remplacera le prix fixe de [la mission](mission.md), dont l’équilibre sera à revoir.
+
+## Banque
+
+Demande de Cédric du 02/01/2027, à faire. À quai, le joueur ouvre le guichet de la banque et y emprunte de l’argent.
+
+- **Emprunter** : choisir une somme et une durée. L’écran montre le taux, chaque échéance et le total à rendre, avant de confirmer.
+- **Rembourser** : aux dates prévues, ou en avance pour payer moins d’intérêts.
+- **Plafond et taux** : ils dépendent de ce que possède le joueur (vaisseau, robots, cargaison), de ses dettes et de ses paiements passés. Un bon payeur emprunte plus, et moins cher.
+- **Garantie** : un prêt s’appuie sur un bien, par exemple un robot ou le vaisseau.
+- **Retard** : d’abord une pénalité et un taux plus élevé, puis la saisie de la garantie. Un premier retard ne fait pas perdre la partie.
+- La dette de départ, 12 000 crédits, devient un prêt comme les autres. Un retard sur ce prêt fait aujourd’hui perdre la mission : la règle est à revoir.
+- **Le but de la mission compte l’argent emprunté en moins.** Sinon, il suffirait d’un prêt pour gagner.
+- Les intérêts se calculent en crédits entiers, à des dates fixes : le même choix donne le même résultat à toute vitesse du temps.
+
+Un prêt sert à acheter plus tôt un robot ou une soute. Il doit pouvoir rapporter plus qu’il ne coûte, sans être toujours le bon choix.
+
+## Création de valeur et monnaie
+
+Demande de Cédric du 02/01/2027, à faire. Extraire une matière et la vendre crée de la valeur : il reste moins de matière dans l’astéroïde, et la quantité d’argent en circulation peut monter.
+
+**La matière se conserve.** Ce qui sort d’un gisement se retrouve dans une soute, un stock, un produit ou une consommation. Un gisement vidé le reste.
+
+**La monnaie n’est pas fixe.** Aujourd’hui, le quai paie sans limite, sans que l’on sache d’où vient l’argent. À la place, chaque station a une caisse, et l’argent n’apparaît ou ne disparaît que par des règles connues :
+
+| Événement | Quantité d’argent |
+| --- | --- |
+| Achat, vente, salaire, loyer | Inchangée : elle change de main |
+| Matière nouvelle livrée à une station | Monte d’une part de sa valeur, versée à la caisse de la station |
+| Prêt accordé par la banque | Monte |
+| Prêt remboursé | Baisse |
+
+- Transformer ajoute aussi de la valeur : une tonne raffinée vaut plus que le minerai qu’elle a demandé.
+- La caisse d’une station limite ses achats. Une petite station ne peut pas tout acheter, même avec de la place.
+- Si l’argent augmente plus vite que les biens, les prix montent. Si une matière arrive en masse, son cours baisse. Inonder le marché rapporte donc de moins en moins.
+- Un écran de la banque montre la matière extraite, l’argent en circulation et l’évolution des prix.
+- **Contrôle** : à toute date, l’argent total égale l’argent du départ, plus celui qui a été créé, moins celui qui a été détruit. Un test le vérifie, comme pour la matière.
+
+La part créée à la livraison est un réglage du scénario. Zéro donne une économie où l’argent ne fait que circuler, hors prêts.
+
+**Mise en œuvre proposée**, du plus simple au plus complet :
+
+1. **Registre.** `src/ledger.rs` tient les comptes du joueur, de chaque station et de la banque. L’argent n’y bouge que par trois opérations : virer, créer, détruire. `Account` s’appuie dessus.
+2. **Caisse des stations.** Une vente est un virement de la station au joueur, borné par sa caisse.
+3. **Création à la livraison.** Le jeu compte, pour chaque matériau, la masse extraite qui n’a pas encore créé d’argent. Une livraison crée de l’argent pour cette masse seulement, une seule fois : racheter puis revendre la même tonne ne crée rien.
+4. **Cours.** Le prix dépend du stock, puis de la quantité d’argent en circulation.
+5. **Prêts.** Créer à l’accord, détruire au remboursement.
+
+Aujourd’hui, l’argent est un simple nombre de `src/trade.rs`, hors du journal du moteur. Le registre garde donc son propre historique, daté, pour qu’un rejeu le retrouve.
 
 ## Système solaire, champs d’astéroïdes et lunes
 
@@ -261,14 +377,17 @@ Chaque lieu et chaque appareil du vaisseau est un équipement remplaçable. Un �
 6. **Flotte** : acheter d’autres robots. Livré.
 7. **Arrivages** : des lots tirés au hasard au quai. Livré.
 8. **Approche** : hauteur choisie, relief et détection d’obstacle.
-9. **Système solaire** : planètes à leur vraie place, Cérès, autres stations, puis lunes et champs d’astéroïdes.
-10. **Raffinage** : un robot raffineur et la vente de matière raffinée.
-11. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
-12. **Expertise** : une première sonde et des teneurs incertaines.
-13. **Détection** : des corps à découvrir autour du vaisseau.
-14. **Vol et gardes** : des sites à protéger.
-15. **Améliorations** : couchettes, moteur, instruments et autres équipements.
-16. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
+9. **Garage et soutes** : robots visibles dans leurs baies, plusieurs soutes selon la matière.
+10. **Salle des marchés** : cours local selon le stock, vente et achat au choix.
+11. **Banque et monnaie** : prêts, intérêts et garantie ; caisse des stations et argent créé par la matière livrée.
+12. **Système solaire** : planètes à leur vraie place, Cérès, autres stations avec leurs cours reçus en retard, puis lunes et champs d’astéroïdes.
+13. **Raffinage** : un robot raffineur et la vente de matière raffinée.
+14. **Sites autonomes** : dépôt et drones de chargement, robots laissés au travail, alertes et tournée.
+15. **Expertise** : une première sonde et des teneurs incertaines.
+16. **Détection** : des corps à découvrir autour du vaisseau.
+17. **Vol et gardes** : des sites à protéger.
+18. **Améliorations** : couchettes, moteur, instruments et autres équipements.
+19. **Intérieur du vaisseau** : marcher d’un poste à l’autre.
 
 ## Essais attendus
 

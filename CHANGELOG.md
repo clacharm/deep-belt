@@ -21,6 +21,9 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 - Automatic flight plans for the shortest flight, the least propellant, the lowest cost or the gentlest acceleration: `deep-belt fly space:lot_7 --goal propellant --within 24`.
 - Engine, tank and crew couches are separate pieces of equipment, each in its own content file.
 - First mining robot: it brings ore to the hold trip after trip, recharges on board, wears out and needs service with spare parts. `deep-belt fly space:lot_7 --mine space:iron_ore` fills the hold. Robots are described in `content/robots/`, and places list their deposits.
+- Clearer controls: each screen shows its useful keys, and **H** shows them all. Keys, places and settings can be clicked.
+- Sheet of each place in the flight computer: size, mass, gravity and share of each material.
+- The flight computer draws the orbits, lists the places by distance or flight time, centres its map on the trip, the ship or a place, and plays a simulation. A route is loaded first; leaving then takes a held key, and changing course in flight a longer one.
 - Random deliveries at the dock, of goods and of robots for sale. The station uses its stocks, so a full dock buys again later. The same `seed` gives the same game.
 - Robots are visible: stowed on the ship, flying, and drilling on the ground of the asteroid. **F** follows one closely.
 - Robot fleet: buy more mining robots at the dock, up to the bays of the ship, and give orders to one or to all. `deep-belt fly space:lot_7 --mine space:iron_ore --robots 2` fills the hold faster.

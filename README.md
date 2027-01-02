@@ -18,13 +18,13 @@ cd deep-belt
 cargo run --locked -p deep-belt-client
 ```
 
-Press Enter to leave Sillage for the asteroid Lot 7. The camera follows the ship from behind. Time speeds up during the trip and slows down for the departure and the arrival.
+Press C to open the flight computer, Enter to load the route it shows, then hold Enter to leave the station. The camera follows the ship from behind. Time speeds up during the trip and slows down for the departure and the arrival.
 
 | Key | Action |
 |---|---|
-| Tab | Choose the destination, even in flight |
-| R | Fill the tank, at the dock |
-| Enter | Depart |
+| R, T, P | At the dock: refuel, sell the cargo, pay |
+| B, N | At the dock: buy the robot, show the next one |
+| Enter, held | Leave on the loaded route (1.5 s), or change course in flight (4 s) |
 | Space | Pause |
 | ↑ ↓ | Speed of time |
 | V | Cockpit or outside view |
@@ -34,10 +34,15 @@ Press Enter to leave Sillage for the asteroid Lot 7. The camera follows the ship
 | M | Send the mining robot, or recall it |
 | G | Choose the ore |
 | E | Service or repair the robot |
+| F | Follow a robot |
+| 1-9, 0 | Give orders to one robot, or to all |
 | Mouse drag | Look around |
-| Esc | Quit |
+| H | Show all the keys |
+| Esc | Go back, then quit |
 
-In the flight computer, time stops while you prepare a flight. ↑ ↓ choose a line and ← → change it: destination, goal, longest flight, thrust at departure and when braking, coasting, moment shown. O changes the view and the mouse wheel zooms. Enter departs and takes you back to the cockpit.
+Every key shown on screen is also a button: click it, or hold it, like the key. In the flight computer, click a place or a setting to choose it.
+
+In the flight computer, time stops while you prepare a flight. ↑ ↓ choose a setting and ← → change it. Tab goes through the list of places, sorted by distance or by flight time (D). Space plays a simulation of the flight on the map: nothing is committed. Enter loads the route and takes you back to the cockpit. O changes the view, F centres the map on the trip, the ship or the chosen place, and the mouse wheel zooms.
 
 On a computer with little memory, add `-j 2` to the command. On Linux, install `pkg-config` and `libfontconfig-dev` first.
 

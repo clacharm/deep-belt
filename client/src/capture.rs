@@ -2,16 +2,19 @@
 //!
 //! Le rendu se fait dans une image, sans fenêtre : une fenêtre recouverte par une autre donnerait du noir.
 
-use std::{f32::consts::FRAC_PI_2, path::PathBuf, time::Duration};
+use std::{collections::VecDeque, f32::consts::FRAC_PI_2, path::PathBuf, time::Duration};
 
 use bevy::{
     app::ScheduleRunnerPlugin,
-    camera::RenderTarget,
+    camera::{ImageRenderTarget, NormalizedRenderTarget, RenderTarget},
+    input::keyboard::Key,
+    picking::pointer::{Location, PointerAction, PointerButton, PointerId, PointerInput},
     prelude::*,
     render::{
         render_resource::{TextureFormat, TextureUsages},
         view::screenshot::{Screenshot, save_to_disk},
     },
+    ui::UiGlobalTransform,
     window::ExitCondition,
     winit::WinitPlugin,
 };
@@ -19,10 +22,11 @@ use deep_belt::game::seconds;
 
 use crate::{
     Label, Place, Session, Ship, View,
-    computer::{Aim, Framing},
+    computer::{Aim, Centre, Framing},
     fleet::FleetModel,
     models::Workshop,
     orders,
+    panes::{Act, NamePlate},
 };
 
 /// Moment où prendre une image.
@@ -38,7 +42,7 @@ enum When {
     Orbited(f64),
 }
 
-const SHOTS: [(&str, Shot, When); 16] = [
+const SHOTS: [(&str, Shot, When); 19] = [
     ("01-dock", Shot::Dock, When::Docked),
     (
         "02-computer",
@@ -55,6 +59,9 @@ const SHOTS: [(&str, Shot, When); 16] = [
         Shot::Computer(Aim::Time, Framing::System),
         When::Docked,
     ),
+    ("04a-clicked", Shot::Clicked, When::Docked),
+    ("04b-centred", Shot::Centred, When::Docked),
+    ("04c-help", Shot::Help, When::Docked),
     ("05-departure", Shot::Outside, When::After(60.0)),
     ("06-in-flight", Shot::Following, When::After(15_000.0)),
     ("07-braking", Shot::Outside, When::Before(3_000.0)),
@@ -80,6 +87,12 @@ enum Shot {
     Robot,
     /// Calculateur, avec un objectif et une vue, au milieu du vol préparé.
     Computer(Aim, Framing),
+    /// Calculateur réglé avec des clics seulement.
+    Clicked,
+    /// Calculateur centré sur le lieu choisi, liste classée par durée.
+    Centred,
+    /// Trajet chargé, avec toutes les touches.
+    Help,
     /// Calculateur pendant un vol.
     Following,
     /// Mise en orbite, vue de dehors.
@@ -88,13 +101,77 @@ enum Shot {
     Fleet,
 }
 
+fn place_of(session: &Session, key: &str) -> usize {
+    let bodies = &session.game.system().bodies;
+    bodies.iter().position(|body| body.key == key).unwrap_or_default()
+}
+
+/// Clics de la démonstration : ils passent par le même chemin que ceux de la souris.
+#[derive(Resource, Default)]
+struct Clicks {
+    /// Boutons à presser, et nombre d'affichages pendant lesquels les tenir.
+    queue: VecDeque<(Act, u32)>,
+    frame: u32,
+}
+
+/// Affichages nécessaires pour tenir la touche de départ assez longtemps.
+const HOLD: u32 = 200;
+
+/// Déplace le pointeur sur le premier bouton attendu, appuie, puis relâche.
+fn click(
+    mut clicks: ResMut<Clicks>,
+    capture: Res<Capture>,
+    buttons: Query<(&Act, &UiGlobalTransform), Without<NamePlate>>,
+    mut pointer: MessageWriter<PointerInput>,
+    mut position: Local<Vec2>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let Some((act, held)) = clicks.queue.front().cloned() else {
+        return;
+    };
+    clicks.frame += 1;
+    let action = match clicks.frame {
+        // La mise en page a le temps de suivre le clic précédent.
+        5 => {
+            let found = buttons.iter().find(|(other, _)| **other == act);
+            let Some((_, place)) = found else {
+                error!("bouton introuvable : {act:?}");
+                exit.write(AppExit::error());
+                return;
+            };
+            *position = place.translation;
+            PointerAction::Move { delta: Vec2::ONE }
+        }
+        8 => PointerAction::Press(PointerButton::Primary),
+        frame if frame == 8 + held => PointerAction::Release(PointerButton::Primary),
+        frame if frame > 10 + held => {
+            clicks.queue.pop_front();
+            clicks.frame = 0;
+            return;
+        }
+        _ => return,
+    };
+    let target = NormalizedRenderTarget::Image(ImageRenderTarget {
+        handle: capture.picture.clone(),
+        scale_factor: 1.0,
+    });
+    let location = Location {
+        target,
+        position: *position,
+    };
+    pointer.write(PointerInput::new(PointerId::Mouse, location, action));
+}
+
 fn show(session: &mut Session, shot: Shot) {
     match shot {
         Shot::Dock => {
             session.view = View::Chase;
             session.buy_robot();
         }
-        Shot::Outside | Shot::Fleet => session.view = View::Chase,
+        Shot::Outside | Shot::Fleet => {
+            session.help = false;
+            session.view = View::Chase;
+        }
         Shot::Robot => session.view = View::Robot,
         Shot::Orbit => {
             session.view = View::Chase;
@@ -102,15 +179,32 @@ fn show(session: &mut Session, shot: Shot) {
             session.toggle_robots();
         }
         Shot::Cockpit => session.view = View::Cockpit,
+        Shot::Clicked => session.open_computer(),
+        Shot::Centred => {
+            session.computer.framing = Framing::Transfer;
+            session.computer.centre = Centre::Target;
+            session.computer.by_time = true;
+            session.open_computer();
+            session.pick(place_of(session, "space:scuttle"));
+            session.computer.shown = 30.0;
+        }
+        Shot::Help => {
+            session.pick(place_of(session, "space:lot_7"));
+            session.load();
+            session.view = View::Chase;
+            session.help = true;
+        }
         Shot::Following => {
+            session.help = false;
+            session.computer.centre = Centre::Trip;
             session.computer.framing = Framing::Transfer;
             session.open_computer();
         }
         Shot::Computer(aim, framing) => {
-            session.computer.aim = aim;
+            session.computer.choices.aim = aim;
             session.computer.framing = framing;
             session.open_computer();
-            session.computer.shown = 50;
+            session.computer.shown = 50.0;
         }
     }
 }
@@ -150,7 +244,8 @@ pub fn install(app: &mut App, folder: PathBuf) {
         picture,
     })
     .add_systems(PostStartup, aim_at_picture)
-    .add_systems(Update, run.before(orders))
+    .init_resource::<Clicks>()
+    .add_systems(Update, (run, click).chain().before(orders))
     // Après la fenêtre, qui place la caméra à chaque affichage.
     .add_systems(PostUpdate, stage_fleet.before(TransformSystems::Propagate));
 }
@@ -231,6 +326,7 @@ fn aim_at_picture(mut commands: Commands, capture: Res<Capture>, camera: Single<
 fn run(
     mut capture: ResMut<Capture>,
     mut session: ResMut<Session>,
+    mut clicks: ResMut<Clicks>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -249,7 +345,17 @@ fn run(
         (When::After(wait), Some(plan)) => now - seconds(plan.departure) >= wait,
         (When::Before(left), Some(plan)) => seconds(plan.arrival) - now <= left,
         (When::After(_) | When::Before(_), None) => {
-            session.depart();
+            // Charger, puis tenir le bouton de départ.
+            if clicks.queue.is_empty() {
+                if session.route.is_some() && !session.help {
+                    error!("le bouton de départ n'a pas fait partir le vaisseau");
+                    exit.write(AppExit::error());
+                    return;
+                }
+                session.help = false;
+                session.load();
+                clicks.queue.push_back((Act::Key(Key::Enter), HOLD));
+            }
             false
         }
     };
@@ -259,8 +365,25 @@ fn run(
     session.paused = true;
     if capture.frames == 0 {
         show(&mut session, view);
+        if matches!(view, Shot::Clicked) {
+            let crumb = place_of(&session, "space:crumb");
+            clicks.queue.extend([
+                (Act::Stop(crumb), 3),
+                (Act::Change(2, false), 3),
+                (Act::Key(Key::Character("f".into())), 3),
+            ]);
+        }
     }
     capture.frames += 1;
+    if capture.frames == SETTLE && matches!(view, Shot::Clicked) {
+        let computer = &session.computer;
+        let found = (session.target, computer.choices.longest_h, computer.centre);
+        if found != (place_of(&session, "space:crumb"), 22, Centre::Ship) {
+            error!("clics sans effet : {found:?}");
+            exit.write(AppExit::error());
+            return;
+        }
+    }
     if capture.frames == SETTLE {
         let path = capture.folder.join(format!("{name}.png"));
         commands

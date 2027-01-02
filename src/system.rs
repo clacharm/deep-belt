@@ -101,6 +101,31 @@ pub struct System {
     pub bodies: Vec<Body>,
 }
 
+impl Body {
+    /// Gravité à la surface, en m/s².
+    #[must_use]
+    pub fn surface_gravity(&self) -> f64 {
+        self.mu / (self.radius_m as f64).powi(2)
+    }
+
+    /// Masse, en kilogrammes.
+    #[must_use]
+    pub fn mass_kg(&self) -> f64 {
+        self.mu / GRAVITATION
+    }
+
+    /// Part de chaque matériau dans ce que l'on peut extraire au départ, en centièmes.
+    #[must_use]
+    pub fn shares(&self) -> Vec<(&str, f64)> {
+        let mass = |mass: &Mass| mass.milligrams() as f64;
+        let total: f64 = self.deposits.iter().map(|(_, deposit)| mass(deposit)).sum();
+        self.deposits
+            .iter()
+            .map(|(key, deposit)| (key.as_str(), mass(deposit) / total * 100.0))
+            .collect()
+    }
+}
+
 impl System {
     #[must_use]
     pub fn body(&self, key: &str) -> Option<&Body> {

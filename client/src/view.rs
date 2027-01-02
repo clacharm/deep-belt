@@ -49,6 +49,13 @@ impl Noise {
     }
 }
 
+/// Vrai si un corps de ce centre et de ce rayon, plus proche que `point`, le cache à un œil placé à l'origine.
+pub fn is_behind(point: DVec3, centre: DVec3, radius: f64) -> bool {
+    let along = point.normalize_or_zero();
+    let ahead = centre.dot(along);
+    ahead > 0.0 && (centre - along * ahead).length() < radius
+}
+
 /// Distance lisible : mètres de près, kilomètres de loin.
 pub fn distance(metres: f64) -> String {
     if metres < 10_000.0 {
@@ -73,6 +80,14 @@ mod tests {
         assert_eq!(to_scene([1.0, 0.0, 0.0]), DVec3::X);
         assert_eq!(to_scene([0.0, 1.0, 0.0]), DVec3::NEG_Z);
         assert_eq!(to_scene([0.0, 0.0, 1.0]), DVec3::Y);
+    }
+
+    #[test]
+    fn a_near_rock_hides_a_far_place() {
+        let rock = DVec3::new(0.0, 100.0, -1_800.0);
+        assert!(is_behind(DVec3::new(0.0, 0.0, -9.0e7), rock, 600.0));
+        assert!(!is_behind(DVec3::new(9.0e7, 0.0, -9.0e7), rock, 600.0));
+        assert!(!is_behind(DVec3::new(0.0, 0.0, 9.0e7), rock, 600.0));
     }
 
     #[test]
